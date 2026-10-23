@@ -522,9 +522,33 @@ input::placeholder { color: #7177a8; }
    Tuned In
    ========================================================================== */
 
-.tunedin { width: min(1280px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 22px; flex: 1; }
-.tunedin-body { display: grid; grid-template-columns: 1fr 320px; gap: 26px; align-items: start; }
-.tunedin-main { display: flex; flex-direction: column; gap: 18px; align-items: stretch; }
+/* Three columns on wide screens — stage | dial | scores — with equal side
+   columns so the dial sits dead centre. The dial is sized from the viewport
+   height as well as width so it grows as large as the screen allows. */
+.tunedin {
+  --side: clamp(250px, 21vw, 380px);
+  width: min(2000px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: clamp(12px, 2vh, 22px); flex: 1;
+}
+.tunedin-body {
+  display: grid; flex: 1; gap: clamp(16px, 2vw, 32px); align-items: center;
+  grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
+  grid-template-areas: 'side main score';
+}
+.tunedin-main { grid-area: main; display: flex; flex-direction: column; gap: clamp(14px, 2.4vh, 26px); align-items: stretch; }
+.tunedin-side { grid-area: side; display: flex; flex-direction: column; }
+.tunedin .scoreboard { grid-area: score; align-self: center; }
+.tunedin .clue-form { flex-wrap: wrap; justify-content: center; }
+.tunedin .clue-form input { min-width: 0; flex-basis: 160px; }
+.tunedin .winner-text { font-size: clamp(38px, 3.6vw, 64px); }
+.tunedin .hud { display: grid; grid-template-columns: 1fr auto 1fr; }
+.tunedin .hud-right { justify-self: end; }
+/* Big screens: scale the side panels and HUD up so they keep pace with the dial. */
+@media (min-width: 1800px) and (min-height: 950px) {
+  .tunedin .hud, .tunedin-side, .tunedin .scoreboard { zoom: 1.2; }
+}
+@media (min-width: 2300px) and (min-height: 1200px) {
+  .tunedin .hud, .tunedin-side, .tunedin .scoreboard { zoom: 1.45; }
+}
 .icon-dial { background: conic-gradient(from -90deg, #ffc20e 0 60deg, #e4202e 60deg 120deg, #00a651 120deg 180deg, #2a5db0 180deg); }
 
 .clue-bubble {
@@ -539,18 +563,22 @@ input::placeholder { color: #7177a8; }
   content: ''; position: absolute; left: 50%; bottom: -14px; width: 20px; height: 20px; transform: translateX(-50%) rotate(45deg);
   background: var(--paper); border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink);
 }
-.clue-text { font-family: var(--display); font-size: clamp(26px, 4vw, 40px); line-height: 1.1; word-break: break-word; }
+.clue-text { font-family: var(--display); font-size: clamp(26px, min(3.4vw, 5.5vh), 60px); line-height: 1.1; word-break: break-word; }
 .clue-bubble small { font-weight: 700; opacity: 0.65; }
-.clue-waiting { font-family: var(--display); font-size: 22px; opacity: 0.8; }
+.clue-waiting { font-family: var(--display); font-size: clamp(20px, min(2vw, 3.2vh), 32px); opacity: 0.8; }
 
-.dial { position: relative; width: min(680px, 100%); align-self: center; user-select: none; }
+/* The SVG is 1.8:1; ~300px of the viewport height goes to the HUD, clue and labels. */
+.dial {
+  position: relative; align-self: center; user-select: none; container-type: inline-size;
+  width: min(100%, 1400px, max(340px, (100dvh - 300px) * 1.8));
+}
 .dial svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: none; }
 .dial-editable svg { cursor: grab; }
 .dial-editable svg:active { cursor: grabbing; }
 .dial svg:focus-visible { outline: 3px solid var(--yellow); outline-offset: 6px; border-radius: 12px; }
-.dial-ends { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.dial-ends { display: flex; justify-content: space-between; gap: 12px; margin-bottom: clamp(4px, 1.2cqi, 14px); }
 .dial-end {
-  font-family: var(--display); font-size: clamp(18px, 2.6vw, 26px); padding: 4px 14px;
+  font-family: var(--display); font-size: clamp(16px, 3.6cqi, 40px); padding: 0.2em 0.6em;
   border: 3px solid var(--ink); border-radius: 10px; box-shadow: 0 4px 0 var(--ink);
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45); max-width: 48%;
 }
@@ -599,9 +627,15 @@ input::placeholder { color: #7177a8; }
 }
 .team-chip-active { opacity: 1; transform: scale(1.08); }
 
-@media (max-width: 900px) {
-  .tunedin-body { grid-template-columns: 1fr; }
-  .scoreboard { position: static; }
+/* Mid-size: dial gets the full width, stage and scores share a row below. */
+@media (max-width: 1100px) {
+  .tunedin-body { grid-template-columns: 1fr 1fr; grid-template-areas: 'main main' 'side score'; align-items: start; }
+  .tunedin .scoreboard { position: static; align-self: start; }
+  /* Leave room for the stage (and its Lock button) below the dial. */
+  .tunedin .dial { width: min(100%, max(320px, (100dvh - 480px) * 1.8)); }
+}
+@media (max-width: 700px) {
+  .tunedin-body { grid-template-columns: 1fr; grid-template-areas: 'main' 'side' 'score'; }
 }
 
 /* ---- responsive ----------------------------------------------------------- */
