@@ -62,6 +62,8 @@ export function TunedInGame({ lobby }: { lobby: LobbyState }) {
             bandsKey={`${view.round}-${revealed}`}
             onChange={(value) => gameAction({ type: 'dial', value })}
           />
+        </div>
+        <div className="tunedin-side">
           <Stage view={view} isHost={isHost} nameOf={nameOf} />
         </div>
         <Scoreboard view={view} lobbyPlayers={lobbyPlayers} />
