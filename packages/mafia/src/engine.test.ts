@@ -174,3 +174,16 @@ test('a game survives a JSON snapshot round trip mid-play', () => {
   }
   for (const p of players(6)) assert.deepEqual(wire(copy.view(p.id)), wire(game.view(p.id)));
 });
+
+test('outcome: the winning team places first', () => {
+  const { game, byRole } = setup();
+  assert.equal(game.outcome(), null);
+  const [killer] = byRole('killer');
+  game.playerLeft(killer!, 0);
+  const entries = game.outcome()!.entries;
+  assert.deepEqual(
+    entries.map((e) => [e.id, e.team, e.place, e.won]),
+    entries.map((e) => (e.id === killer ? [e.id, 'killers', 2, false] : [e.id, 'town', 1, true])),
+  );
+  assert.equal(entries.find((e) => e.id === killer)!.detail, 'Killer, died');
+});

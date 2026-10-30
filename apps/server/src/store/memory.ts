@@ -1,5 +1,6 @@
-import type { LobbySummary } from '@friendslopped/shared';
-import type { Backend, Bus, BusMessage, LobbyIndex, LobbyRec, SessionRec, Store } from './types.ts';
+import type { LobbySummary, MatchRecord } from '@friendslopped/shared';
+import type { PlayerRecord } from '../leaderboard.ts';
+import { MATCHES_KEPT, type Backend, type Bus, type BusMessage, type LobbyIndex, type LobbyRec, type SessionRec, type Store } from './types.ts';
 
 /**
  * In-process backend for local dev and tests. Several Hubs can share one MemoryStore,
@@ -13,6 +14,9 @@ class MemoryStore implements Store {
   private deadlines = new Map<string, number>();
   private leases = new Map<string, Map<string, number>>();
   private tails = new Map<string, Promise<unknown>>();
+  private players = new Map<string, string>();
+  private matches: string[] = [];
+  private matchIds = new Set<string>();
 
   async getSessionByToken(token: string) {
     const id = this.tokens.get(token);
@@ -72,6 +76,27 @@ class MemoryStore implements Store {
   }
   async isPresent(sessionIds: string[], now: number) {
     return sessionIds.map((id) => [...(this.leases.get(id)?.values() ?? [])].some((until) => until > now));
+  }
+
+  async getPlayers(keys: string[]) {
+    return keys.map((k) => {
+      const raw = this.players.get(k);
+      return raw ? (JSON.parse(raw) as PlayerRecord) : null;
+    });
+  }
+  async allPlayers() {
+    return [...this.players.values()].map((raw) => JSON.parse(raw) as PlayerRecord);
+  }
+  async hasMatch(id: string) {
+    return this.matchIds.has(id);
+  }
+  async saveMatch(match: MatchRecord, players: PlayerRecord[]) {
+    for (const p of players) this.players.set(p.key, JSON.stringify(p));
+    this.matches = [JSON.stringify(match), ...this.matches].slice(0, MATCHES_KEPT);
+    this.matchIds.add(match.id);
+  }
+  async recentMatches(limit: number) {
+    return this.matches.slice(0, limit).map((raw) => JSON.parse(raw) as MatchRecord);
   }
 }
 

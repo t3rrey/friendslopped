@@ -111,3 +111,26 @@ test('a game survives a JSON snapshot round trip mid-round', () => {
   copy.tick(Number.MAX_SAFE_INTEGER);
   assert.equal(copy.view('p0').round, 2);
 });
+
+test('outcome: party places by score, and leavers come last', () => {
+  const g = party(3);
+  assert.equal(g.outcome(), null);
+  g.playerLeft('p1', 0);
+  g.playerLeft('p2', 0);
+  assert.deepEqual(
+    g.outcome()!.entries.map((e) => [e.id, e.place, e.won, e.left, e.team]),
+    [['p0', 1, true, false, null], ['p1', 2, false, true, null], ['p2', 2, false, true, null]],
+  );
+});
+
+test('outcome: teams mode ranks the winning team first', () => {
+  const g = new TunedInGame({ players: players(4), config: { psychicTurns: 1, targetScore: 10 }, modeId: 'teams', now: 0, random: () => 0.5 });
+  const team = (id: string) => g.view(id).players.find((p) => p.id === id)!.team;
+  const leavers = ['p0', 'p1', 'p2', 'p3'].filter((id) => team(id) === team('p0'));
+  for (const id of leavers) g.playerLeft(id, 0);
+  for (const e of g.outcome()!.entries) {
+    assert.equal(e.won, !leavers.includes(e.id));
+    assert.equal(e.place, leavers.includes(e.id) ? 2 : 1);
+    assert.match(e.team!, /Team/);
+  }
+});

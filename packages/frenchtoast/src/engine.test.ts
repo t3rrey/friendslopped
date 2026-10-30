@@ -211,3 +211,13 @@ for (const modeId of ['coop', 'teams']) {
     assert.deepEqual(flow(copy), flow(game));
   });
 }
+
+test('outcome: co-op is one crew, so nobody has an opponent', () => {
+  const { game } = setup(3, 'coop');
+  assert.equal(game.outcome(), null);
+  game.playerLeft('p2', 1_000);
+  game.playerLeft('p1', 1_000);
+  const entries = game.outcome()!.entries;
+  assert.ok(entries.every((e) => e.team === 'Crew' && e.score === 0 && !e.won));
+  assert.deepEqual(entries.map((e) => [e.id, e.place, e.left]), [['p0', 1, false], ['p1', 2, true], ['p2', 2, true]]);
+});

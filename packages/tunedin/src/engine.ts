@@ -1,4 +1,4 @@
-import { decode, encode } from '@friendslopped/shared';
+import { decode, encode, placesByScore, type GameResult } from '@friendslopped/shared';
 import type { DialAction, DialConfig, DialMode, DialModeId, DialPhase, DialView, Side, Spectrum, Team } from './types.ts';
 import { SPECTRUMS } from './spectrums.ts';
 
@@ -398,6 +398,35 @@ export class TunedInGame {
   }
 
   // ---- views ---------------------------------------------------------------
+
+  /** Party: placed by score. Teams: the winning team places 1st (a tie places everyone 1st). */
+  outcome(): GameResult | null {
+    if (this.phase !== 'gameOver') return null;
+    if (this.mode.id === 'teams') {
+      const { team } = this.winners();
+      return {
+        entries: this.seats.map((s) => ({
+          id: s.id,
+          name: s.name,
+          place: team === null || s.team === team ? 1 : 2,
+          won: team !== null && s.team === team,
+          team: s.team === null ? null : TEAM_NAMES[s.team],
+          score: null,
+          detail: s.team === null ? null : `${TEAM_NAMES[s.team]}, ${this.teamScores[s.team]} pts`,
+          left: s.gone,
+        })),
+      };
+    }
+    const present = this.present();
+    const places = placesByScore(present.map((s) => s.score));
+    return {
+      entries: this.seats.map((s) => {
+        const i = present.indexOf(s);
+        const place = i < 0 ? present.length + 1 : places[i]!;
+        return { id: s.id, name: s.name, place, won: place === 1 && !s.gone, team: null, score: s.score, detail: `${s.score} pts`, left: s.gone };
+      }),
+    };
+  }
 
   private winners(): { ids: string[]; team: Team | null } {
     if (this.phase !== 'gameOver') return { ids: [], team: null };

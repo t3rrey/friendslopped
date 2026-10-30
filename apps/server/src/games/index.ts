@@ -11,6 +11,7 @@ import {
 import * as frenchToast from '@friendslopped/frenchtoast';
 import * as doodle from '@friendslopped/doodle';
 import * as tunedIn from '@friendslopped/tunedin';
+import type { GameResult } from '@friendslopped/shared';
 import type { GameDefinition, GameInstance } from './types.ts';
 
 interface Engine {
@@ -19,6 +20,7 @@ interface Engine {
   view(playerId: string): unknown;
   playerLeft(playerId: string, now: number): void;
   isOver(): boolean;
+  outcome(): GameResult | null;
   snapshot(): unknown;
   phaseEndsAt: number;
 }
@@ -31,6 +33,7 @@ function wrap(game: Engine): GameInstance {
     view: (id) => game.view(id),
     playerLeft: (id, now) => game.playerLeft(id, now),
     isOver: () => game.isOver(),
+    outcome: () => game.outcome(),
     deadline: () => (game.isOver() ? null : game.phaseEndsAt),
     snapshot: () => game.snapshot(),
   };

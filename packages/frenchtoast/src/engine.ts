@@ -1,4 +1,4 @@
-import { decode, encode } from '@friendslopped/shared';
+import { decode, encode, type GameResult } from '@friendslopped/shared';
 import type {
   EmoteId,
   FeedEntry,
@@ -572,6 +572,45 @@ export class FrenchToastGame {
   }
 
   // ---- views ---------------------------------------------------------------
+
+  /**
+   * Teams: the team with more words places 1st (a tie places everyone 1st).
+   * Co-op: one crew, so nobody has an opponent. A crew that's at least Perfectly Toasted wins.
+   */
+  outcome(): GameResult | null {
+    if (this.phase !== 'gameOver') return null;
+    const cracked = (s: Seat) => `${s.cracked} word${s.cracked === 1 ? '' : 's'} cracked`;
+    if (this.mode.id === 'coop') {
+      const crewScore = this.history.reduce((sum, r) => sum + r.points, 0);
+      const won = crewScore > 0 && crewScore * 2 >= this.maxCrewScore();
+      return {
+        entries: this.seats.map((s) => ({
+          id: s.id,
+          name: s.name,
+          place: s.gone ? 2 : 1,
+          won: won && !s.gone,
+          team: 'Crew',
+          score: crewScore,
+          detail: cracked(s),
+          left: s.gone,
+        })),
+      };
+    }
+    const [a, b] = this.teamScores;
+    const team: Team | null = a === b ? null : a > b ? 0 : 1;
+    return {
+      entries: this.seats.map((s) => ({
+        id: s.id,
+        name: s.name,
+        place: team === null || s.team === team ? 1 : 2,
+        won: team !== null && s.team === team,
+        team: s.team === null ? null : TEAM_NAMES[s.team],
+        score: null,
+        detail: s.team === null ? cracked(s) : `${TEAM_NAMES[s.team]}, ${cracked(s)}`,
+        left: s.gone,
+      })),
+    };
+  }
 
   private maxCrewScore() {
     return this.history.length * MAX_ROUNDS;

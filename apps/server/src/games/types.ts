@@ -1,4 +1,4 @@
-import type { GameInfo } from '@friendslopped/shared';
+import type { GameInfo, GameResult } from '@friendslopped/shared';
 
 export interface GameContext {
   now: number;
@@ -19,6 +19,8 @@ export interface GameInstance {
   view(playerId: string): unknown;
   playerLeft(playerId: string, now: number): void;
   isOver(): boolean;
+  /** Who finished where, for the leaderboard. Null until the game is over. */
+  outcome(): GameResult | null;
   /** When tick() next has something to do, or null when the game needs no timer. */
   deadline(): number | null;
   /** Plain JSON, so lobbies can live in a shared store instead of one process. */

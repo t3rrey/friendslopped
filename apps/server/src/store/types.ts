@@ -1,4 +1,5 @@
-import type { LobbySummary } from '@friendslopped/shared';
+import type { LobbySummary, MatchRecord } from '@friendslopped/shared';
+import type { PlayerRecord } from '../leaderboard.ts';
 
 /** A player's identity. Survives reconnects, and lives as long as the browser tab keeps its token. */
 export interface SessionRec {
@@ -24,6 +25,10 @@ export interface LobbyRec {
   awaySince: Record<string, number>;
   config: unknown;
   game: unknown | null;
+  /** Set while a game runs, so its result is recorded on the leaderboard exactly once. */
+  matchId: string | null;
+  /** The last finished game's leaderboard result, shown until the next game starts. */
+  lastMatch: MatchRecord | null;
   /** The summary last shown in the lobby browser, so we only refresh it when it changes. */
   listed: string | null;
 }
@@ -69,7 +74,21 @@ export interface Store {
   touch(leases: { sessionId: string; connId: string }[], expiresAt: number): Promise<void>;
   drop(sessionId: string, connId: string): Promise<void>;
   isPresent(sessionIds: string[], now: number): Promise<boolean[]>;
+
+  // The leaderboard is kept forever, unlike sessions and lobbies. Writes belong inside locked([BOARD_LOCK]).
+  getPlayers(keys: string[]): Promise<(PlayerRecord | null)[]>;
+  allPlayers(): Promise<PlayerRecord[]>;
+  hasMatch(id: string): Promise<boolean>;
+  /** Saves a rated match along with its players' new records. */
+  saveMatch(match: MatchRecord, players: PlayerRecord[]): Promise<void>;
+  /** Newest first. */
+  recentMatches(limit: number): Promise<MatchRecord[]>;
 }
+
+/** Lock name that guards leaderboard writes. Lobby codes are 4 letters, so it can't clash. */
+export const BOARD_LOCK = '~leaderboard';
+/** How many finished matches the store keeps for match history. */
+export const MATCHES_KEPT = 100;
 
 /** Pub/sub between instances. Every instance, including the publisher, receives each message it subscribed to. */
 export interface Bus {

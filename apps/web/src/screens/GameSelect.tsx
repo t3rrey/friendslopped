@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NAME_MAX } from '@friendslopped/shared';
-import { connect, useNet } from '../net.ts';
+import { connect, openLeaderboard, useNet } from '../net.ts';
 import { Button, ChunkyText } from '../ui.tsx';
 import { CLIENT_GAMES } from '../games.tsx';
 import { AlienSprite, ToastSprite } from '../frenchtoast/sprites.tsx';
@@ -16,6 +16,9 @@ export function GameSelect({ onPick }: { onPick: (gameId: string) => void }) {
   return (
     <div className="screen">
       <header className="screen-head">
+        <Button tone="c" size="sm" sound="select" onClick={openLeaderboard}>
+          🏆 Leaderboard
+        </Button>
         <h1 className="heading">
           <ChunkyText text="Select Game" />
         </h1>

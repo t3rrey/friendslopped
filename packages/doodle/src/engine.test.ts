@@ -173,3 +173,14 @@ test('a snapshot restores mid-turn, hints and all', () => {
   copy.tick(30_000);
   assert.match(copy.view(drawer).hint, /[^_ ]/, 'a letter is revealed after a restore');
 });
+
+test('outcome: placed by score, leavers last', () => {
+  const g = game(3);
+  assert.equal(g.outcome(), null);
+  g.playerLeft('p1', 0);
+  g.playerLeft('p2', 0);
+  assert.deepEqual(
+    g.outcome()!.entries.map((e) => [e.id, e.place, e.won, e.left, e.score]),
+    [['p0', 1, true, false, 0], ['p1', 2, false, true, 0], ['p2', 2, false, true, 0]],
+  );
+});

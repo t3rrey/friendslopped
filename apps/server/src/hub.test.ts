@@ -318,3 +318,42 @@ test('Doodle strokes reach players on other instances without a full lobby updat
   await watcher.send({ type: 'gameAction', action: { type: 'draw', op } });
   assert.equal(drawer.msgs.filter((m) => m.type === 'gameEvent').length, 0, 'only the drawer can draw');
 });
+
+test('a finished game goes on the leaderboard once, and leavers forfeit', async () => {
+  const { a, b, c } = cluster();
+  const host = await new Client(a, 'Host').join();
+  const quitter = await new Client(b, 'Quitter').join();
+  const last = await new Client(c, 'Last').join();
+  await lobbyOf(host, [quitter, last], 'doodle', 'classic');
+  await host.send({ type: 'startGame' });
+  assert.equal(host.lobby!.lastMatch, null);
+
+  // Doodle ends when fewer than two players are left.
+  await quitter.send({ type: 'leaveLobby' });
+  await last.send({ type: 'leaveLobby' });
+  const match = host.lobby!.lastMatch!;
+  assert.ok(match, 'the result is in the lobby');
+  assert.equal(match.gameId, 'doodle');
+  assert.equal(match.rated, true);
+  assert.deepEqual(
+    match.players.map((p) => [p.name, p.place, p.won, p.left]),
+    [['Host', 1, true, false], ['Quitter', 2, false, true], ['Last', 2, false, true]],
+  );
+  assert.ok(match.players[0]!.delta > 0);
+
+  // Later saves of the same lobby don't record the game again.
+  await host.send({ type: 'returnToLobby' });
+  await last.send({ type: 'getLeaderboard' });
+  const reply = last.msgs.findLast((m) => m.type === 'leaderboard');
+  assert.ok(reply?.type === 'leaderboard');
+  assert.equal(reply.board.recent.length, 1);
+  const doodle = reply.board.games.find((g) => g.gameId === 'doodle')!;
+  assert.deepEqual(doodle.rows.map((r) => [r.name, r.games, r.wins]), [['Host', 1, 1], ['Last', 1, 0], ['Quitter', 1, 0]]);
+  assert.equal(reply.board.overall.length, 3);
+
+  // The result stays in the lobby until the next game starts.
+  assert.equal(host.lobby!.lastMatch!.id, match.id);
+  await last.send({ type: 'joinLobby', code: host.lobby!.code });
+  await host.send({ type: 'startGame' });
+  assert.equal(host.lobby!.lastMatch, null);
+});

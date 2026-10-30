@@ -2,10 +2,12 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import {
   cleanName,
   LOBBY_NAME_MAX,
+  playerKey,
   type ClientMessage,
   type ServerMessage,
 } from '@friendslopped/shared';
 import { GAMES } from './games/index.ts';
+import { rateMatch, standings, type PlayerRecord } from './leaderboard.ts';
 import {
   addPlayer,
   deadlineOf,
@@ -17,7 +19,7 @@ import {
   summaryOf,
   type Lobby,
 } from './lobby.ts';
-import type { Bus, BusMessage, SessionRec, Store } from './store/types.ts';
+import { BOARD_LOCK, type Bus, type BusMessage, type SessionRec, type Store } from './store/types.ts';
 
 export interface Connection {
   send(msg: ServerMessage): void;
@@ -39,6 +41,8 @@ const LEASE_RENEW_MS = 10_000;
 /** Wait this long before showing a player as disconnected, so refreshes and reconnects don't flicker. */
 const AWAY_DEBOUNCE_MS = 2_500;
 const TICK_MS = 500;
+/** Finished matches shown in the leaderboard's history. */
+const RECENT_MATCHES = 30;
 
 const sessionChannel = (id: string) => `session:${id}`;
 
@@ -247,6 +251,8 @@ export class Hub {
               awaySince: {},
               config: def.defaultConfig(),
               game: null,
+              matchId: null,
+              lastMatch: null,
               listed: null,
             };
             addPlayer(lobby, s.id, s.name);
@@ -311,6 +317,8 @@ export class Hub {
             modeId: lobby.modeId,
             now: this.now(),
           });
+          lobby.matchId = randomUUID();
+          lobby.lastMatch = null;
         });
         return;
       }
@@ -345,6 +353,11 @@ export class Hub {
         });
         return;
       }
+      case 'getLeaderboard': {
+        const [players, recent] = await Promise.all([this.store.allPlayers(), this.store.recentMatches(RECENT_MATCHES)]);
+        conn.send({ type: 'leaderboard', board: standings(players, [...GAMES.keys()], recent) });
+        return;
+      }
     }
   }
 
@@ -366,6 +379,7 @@ export class Hub {
 
   /** Saves a lobby, then tells every instance holding one of its players. */
   private async commit(lobby: Lobby) {
+    if (lobby.matchId && lobby.game?.isOver()) await this.recordMatch(lobby);
     const summary = summaryOf(lobby);
     const listed = summary ? JSON.stringify(summary) : null;
     const listChanged = listed !== lobby.listed;
@@ -375,6 +389,33 @@ export class Hub {
       ...lobby.playerIds.map((id) => this.bus.publish(sessionChannel(id), { t: 'lobby', code: lobby.code })),
       listChanged ? this.bus.publish('lobbies', { t: 'lobbies' }) : undefined,
     ]);
+  }
+
+  /**
+   * Puts a finished game on the leaderboard. Must hold the lobby's lock. The match id makes this
+   * happen once even if the lobby save after it fails; a leaderboard failure never stops the game.
+   */
+  private async recordMatch(lobby: Lobby) {
+    const id = lobby.matchId!;
+    lobby.matchId = null;
+    const result = lobby.game?.outcome();
+    if (!result) return;
+    const leftIds = new Set(result.entries.map((e) => e.id).filter((pid) => !lobby.playerIds.includes(pid)));
+    try {
+      lobby.lastMatch = await this.store.locked([BOARD_LOCK], async () => {
+        if (await this.store.hasMatch(id)) return null;
+        const at = this.now();
+        const input = { id, gameId: lobby.def.info.id, modeId: lobby.modeId, at, result, leftIds };
+        const keys = result.entries.map((e) => playerKey(e.name));
+        const known = new Map<string, PlayerRecord>();
+        (await this.store.getPlayers(keys)).forEach((p) => p && known.set(p.key, p));
+        const { match, players } = rateMatch(input, known);
+        await this.store.saveMatch(match, players);
+        return match;
+      });
+    } catch (err) {
+      logError(err);
+    }
   }
 
   private async deleteLobby(lobby: Lobby) {

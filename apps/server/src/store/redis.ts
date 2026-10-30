@@ -1,7 +1,8 @@
 import { Redis } from 'ioredis';
-import type { LobbySummary } from '@friendslopped/shared';
+import type { LobbySummary, MatchRecord } from '@friendslopped/shared';
 import { randomUUID } from 'node:crypto';
-import type { Backend, Bus, BusMessage, LobbyIndex, LobbyRec, SessionRec, Store } from './types.ts';
+import type { PlayerRecord } from '../leaderboard.ts';
+import { MATCHES_KEPT, type Backend, type Bus, type BusMessage, type LobbyIndex, type LobbyRec, type SessionRec, type Store } from './types.ts';
 
 const PREFIX = 'fs:';
 const LOBBY_TTL_S = 12 * 60 * 60;
@@ -98,6 +99,33 @@ class RedisStore implements Store {
     for (const id of sessionIds) tx.zcount(`${PREFIX}conns:${id}`, `(${now}`, '+inf');
     const results = (await tx.exec()) ?? [];
     return results.map(([err, n]) => !err && Number(n) > 0);
+  }
+
+  // Leaderboard keys have no TTL.
+  async getPlayers(keys: string[]) {
+    if (keys.length === 0) return [];
+    const raws = await this.redis.hmget(`${PREFIX}lb:players`, ...keys);
+    return raws.map((raw) => (raw ? (JSON.parse(raw) as PlayerRecord) : null));
+  }
+  async allPlayers() {
+    const raws = await this.redis.hvals(`${PREFIX}lb:players`);
+    return raws.map((raw) => JSON.parse(raw) as PlayerRecord);
+  }
+  async hasMatch(id: string) {
+    return (await this.redis.sismember(`${PREFIX}lb:seen`, id)) === 1;
+  }
+  async saveMatch(match: MatchRecord, players: PlayerRecord[]) {
+    const tx = this.redis.multi();
+    if (players.length) tx.hset(`${PREFIX}lb:players`, Object.fromEntries(players.map((p) => [p.key, JSON.stringify(p)])));
+    await tx
+      .lpush(`${PREFIX}lb:matches`, JSON.stringify(match))
+      .ltrim(`${PREFIX}lb:matches`, 0, MATCHES_KEPT - 1)
+      .sadd(`${PREFIX}lb:seen`, match.id)
+      .exec();
+  }
+  async recentMatches(limit: number) {
+    const raws = await this.redis.lrange(`${PREFIX}lb:matches`, 0, limit - 1);
+    return raws.map((raw) => JSON.parse(raw) as MatchRecord);
   }
 }
 

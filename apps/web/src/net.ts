@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { ClientMessage, GameInfo, LobbyState, LobbySummary, ServerMessage } from '@friendslopped/shared';
+import type { ClientMessage, GameInfo, LeaderboardData, LobbyState, LobbySummary, ServerMessage } from '@friendslopped/shared';
 import type { ToastView } from '@friendslopped/frenchtoast';
 import { sfx } from './sfx.ts';
 import { toastCues } from './frenchtoast/cues.ts';
@@ -15,6 +15,10 @@ export interface NetState {
   /** serverTime ≈ Date.now() + clockOffset */
   clockOffset: number;
   toast: { id: number; text: string; tone: 'error' | 'info' } | null;
+  /** The leaderboard overlay is open. */
+  boardOpen: boolean;
+  /** Last leaderboard the server sent, or null before the first. */
+  board: LeaderboardData | null;
 }
 
 const TOKEN_KEY = 'fs.session';
@@ -29,6 +33,8 @@ let state: NetState = {
   browsing: null,
   clockOffset: 0,
   toast: null,
+  boardOpen: false,
+  board: null,
 };
 const listeners = new Set<() => void>();
 let ws: WebSocket | null = null;
@@ -54,6 +60,14 @@ export function useNet<T>(select: (s: NetState) => T): T {
 }
 
 export const browse = (gameId: string | null) => set({ browsing: gameId });
+
+/** Opens the leaderboard overlay and fetches fresh standings. */
+export function openLeaderboard() {
+  set({ boardOpen: true });
+  send({ type: 'getLeaderboard' });
+}
+
+export const closeLeaderboard = () => set({ boardOpen: false });
 
 export const savedName = () => localStorage.getItem(NAME_KEY) ?? '';
 
@@ -132,6 +146,9 @@ function receive(msg: ServerMessage) {
       return;
     case 'gameEvent':
       for (const l of eventListeners) l(msg.event);
+      return;
+    case 'leaderboard':
+      set({ board: msg.board });
       return;
   }
 }

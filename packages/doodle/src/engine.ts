@@ -1,4 +1,4 @@
-import { decode, encode } from '@friendslopped/shared';
+import { decode, encode, placesByScore, type GameResult } from '@friendslopped/shared';
 import type {
   ChatKind,
   ChatLine,
@@ -509,6 +509,20 @@ export class DoodleGame {
   }
 
   // ---- views ---------------------------------------------------------------
+
+  /** Placed by score; players who left come last. */
+  outcome(): GameResult | null {
+    if (this.phase !== 'gameOver') return null;
+    const present = this.present();
+    const places = placesByScore(present.map((s) => s.score));
+    return {
+      entries: this.seats.map((s) => {
+        const i = present.indexOf(s);
+        const place = i < 0 ? present.length + 1 : places[i]!;
+        return { id: s.id, name: s.name, place, won: place === 1 && !s.gone, team: null, score: s.score, detail: `${s.score} pts`, left: s.gone };
+      }),
+    };
+  }
 
   private hint() {
     return [...this.word].map((ch, i) => (isLetter(ch) && !this.revealed.has(i) ? '_' : ch)).join('');

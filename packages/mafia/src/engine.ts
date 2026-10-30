@@ -1,4 +1,4 @@
-import { decode, encode } from '@friendslopped/shared';
+import { decode, encode, type GameResult } from '@friendslopped/shared';
 import type {
   ChatChannel,
   ChatMessage,
@@ -211,6 +211,19 @@ export class MafiaGame {
 
   isOver() {
     return this.phase === 'gameOver';
+  }
+
+  /** The winning team places 1st and the other 2nd. Leavers are found by the lobby, since they just die here. */
+  outcome(): GameResult | null {
+    if (this.phase !== 'gameOver' || !this.winner) return null;
+    return {
+      entries: this.seats.map((s) => {
+        const team = ROLE_INFO[s.role].team;
+        const won = team === this.winner;
+        const detail = `${ROLE_INFO[s.role].name}${s.alive ? '' : ', died'}`;
+        return { id: s.id, name: s.name, place: won ? 1 : 2, won, team, score: null, detail, left: false };
+      }),
+    };
   }
 
   // ---- phase flow ----------------------------------------------------------

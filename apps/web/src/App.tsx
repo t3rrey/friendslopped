@@ -6,6 +6,7 @@ import { Title } from './screens/Title.tsx';
 import { GameSelect } from './screens/GameSelect.tsx';
 import { LobbyBrowser } from './screens/LobbyBrowser.tsx';
 import { LobbyRoom } from './screens/LobbyRoom.tsx';
+import { Leaderboard, MatchCard } from './screens/Leaderboard.tsx';
 import { CLIENT_GAMES } from './games.tsx';
 
 // Stable ref callback: mounts the 3D scene once and returns its cleanup.
@@ -16,6 +17,7 @@ export function App() {
   const me = useNet((s) => s.me);
   const lobby = useNet((s) => s.lobby);
   const gameId = useNet((s) => s.browsing);
+  const boardOpen = useNet((s) => s.boardOpen);
   const activeGame = lobby ? lobby.gameId : gameId;
   const theme = (activeGame && CLIENT_GAMES[activeGame]?.theme) || 'n64';
 
@@ -30,15 +32,20 @@ export function App() {
   } else if (gameId) screen = <LobbyBrowser gameId={gameId} onBack={() => browse(null)} />;
   else screen = <GameSelect onPick={browse} />;
 
+  // The leaderboard spans every game, so it keeps the console's own N64 look whatever game is themed.
   return (
-    <div className={`theme-${theme}`}>
-      <div className="scene" ref={sceneRef} />
-      <div className="crt" aria-hidden />
-      <main className="app">{screen}</main>
-      {me && status === 'reconnecting' && <div className="netbar">Reconnecting…</div>}
-      <Toast />
-      <MuteButton />
-    </div>
+    <>
+      <div className={`theme-${theme}`}>
+        <div className="scene" ref={sceneRef} />
+        <div className="crt" aria-hidden />
+        <main className="app">{screen}</main>
+        {me && status === 'reconnecting' && <div className="netbar">Reconnecting…</div>}
+        <Toast />
+        <MuteButton />
+      </div>
+      {me && <MatchCard />}
+      {me && boardOpen && <Leaderboard />}
+    </>
   );
 }
 

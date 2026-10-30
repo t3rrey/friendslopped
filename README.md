@@ -40,9 +40,19 @@ Each browser tab is its own player (the session lives in `sessionStorage`), so y
 
 High-frequency actions (like brush strokes) can skip the full lobby broadcast: implement `stream` on the `GameInstance`. The hub saves the lobby quietly and relays the returned event to everyone else over the `Bus` as a `gameEvent`. Events can overtake lobby snapshots between instances, so include a revision clients can compare (see `canvasRev` in `packages/doodle`).
 
-Your engine needs `snapshot()` and a static `restore()` (see `packages/mafia`) so a match can be saved to the store between messages.
+Your engine needs `snapshot()` and a static `restore()` (see `packages/mafia`) so a match can be saved to the store between messages. It also needs `outcome()`, which reports who finished where at game over so the game counts on the leaderboard.
 
 Lobbies, hosting, invite codes, reconnects and the lobby browser then work for the new game as well.
+
+## Leaderboard
+Every finished game is recorded. Open it with **🏆 Leaderboard** on the Select Game screen, or **See standings** on the card that pops up at game over. Players are tracked by name (case and spacing don't matter), so use the same name each time.
+
+- **Each game** has its own Elo-style rating, starting at 1000. You're compared with every opponent: everyone in a free-for-all, or the other team in team games. Beating someone scores 1, a tie 0.5 and a loss 0. Your rating moves by up to 32 points, based on how that compares with what your ratings predicted. Upsets earn more, and a game is worth the same however many people play.
+- You're **ranked** in a game after 3 games of it. Until then you're listed as unranked.
+- **Overall champion:** your place on each game's board earns championship points (1st 10, 2nd 6, 3rd 4, 4th 3, 5th 2, 6th 1). Most points wins. Ties go to whoever is #1 in more games (👑), then to more wins.
+- **Leaving early** is a forfeit: you place last and lose rating.
+- **Co-op French Toast** counts toward games played, wins (Perfectly Toasted or better) and best crew score. It never moves ratings, since nobody has an opponent.
+- The board also tracks wins, win rate, best score, win streaks and the last 100 matches. Player records never expire in Redis (`fs:lb:*` keys). With the in-memory store they reset when the server restarts.
 
 ## Mafia rules (the same every game)
 The host sets the number of **killers**, **detectives** and **healers**. Everyone else is a villager. Modes only change phase length (Classic, Speed, Marathon).

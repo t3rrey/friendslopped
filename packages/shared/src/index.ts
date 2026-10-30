@@ -1,5 +1,7 @@
 // Game-agnostic lobby protocol shared by the server and every game client.
 
+import type { LeaderboardData, MatchRecord } from './leaderboard.ts';
+
 export interface GameModeInfo {
   id: string;
   name: string;
@@ -51,6 +53,8 @@ export interface LobbyState<Config = unknown, GameView = unknown> {
   startError: string | null;
   /** This player's personalised view of the running game. */
   game: GameView | null;
+  /** The last finished game's leaderboard result, until the next game starts. */
+  lastMatch: MatchRecord | null;
 }
 
 export type ClientMessage =
@@ -64,7 +68,8 @@ export type ClientMessage =
   | { type: 'kick'; playerId: string }
   | { type: 'startGame' }
   | { type: 'returnToLobby' }
-  | { type: 'gameAction'; action: unknown };
+  | { type: 'gameAction'; action: unknown }
+  | { type: 'getLeaderboard' };
 
 export type ServerMessage =
   | { type: 'welcome'; playerId: string; sessionToken: string; name: string; games: GameInfo[] }
@@ -72,6 +77,7 @@ export type ServerMessage =
   | { type: 'lobby'; lobby: LobbyState | null; serverNow: number }
   | { type: 'error'; message: string }
   | { type: 'kicked' }
+  | { type: 'leaderboard'; board: LeaderboardData }
   /** A game-specific event relayed without a full lobby update (e.g. brush strokes). */
   | { type: 'gameEvent'; event: unknown };
 
@@ -82,3 +88,4 @@ export function cleanName(raw: unknown, max = NAME_MAX): string {
   return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
 export * from './snapshot.ts';
+export * from './leaderboard.ts';

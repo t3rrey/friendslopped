@@ -17,7 +17,8 @@ export function hydrate(rec: LobbyRec): Lobby | null {
   const def = GAMES.get(rec.gameId);
   if (!def) return null;
   const { game, gameId: _, ...rest } = rec;
-  return { ...rest, def, game: game ? def.restore(game) : null };
+  // Lobbies saved before the leaderboard existed have no matchId or lastMatch.
+  return { ...rest, def, game: game ? def.restore(game) : null, matchId: rec.matchId ?? null, lastMatch: rec.lastMatch ?? null };
 }
 
 export function dehydrate(lobby: Lobby): LobbyRec {
@@ -49,6 +50,7 @@ export function stateFor(lobby: Lobby, viewerId: string): LobbyState {
     config: lobby.config,
     startError: startError(lobby),
     game: lobby.game ? lobby.game.view(viewerId) : null,
+    lastMatch: lobby.lastMatch,
   };
 }
 
