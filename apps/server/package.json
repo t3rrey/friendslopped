@@ -12,6 +12,7 @@
     "@types/ws": "8.18.2"
   },
   "dependencies": {
+    "@friendslopped/doodle": "workspace:*",
     "@friendslopped/mafia": "workspace:*",
     "@friendslopped/shared": "workspace:*",
     "@friendslopped/tunedin": "workspace:*",

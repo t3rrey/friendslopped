@@ -1,0 +1,43 @@
+// Drawable, work-friendly words. Mostly nouns, a few verbs and phrases for spice.
+export const WORDS: string[] = `
+apple, banana, cherry, grapes, lemon, pineapple, watermelon, strawberry, carrot, broccoli,
+corn, mushroom, potato, pumpkin, onion, pizza, hamburger, hot dog, sandwich, taco,
+sushi, noodles, pancake, waffle, donut, cupcake, birthday cake, ice cream, popcorn, cookie,
+cheese, egg, bacon, toast, cereal, milkshake, coffee, teapot, lollipop, chocolate,
+cat, dog, mouse, rabbit, hamster, horse, cow, pig, sheep, goat,
+chicken, duck, penguin, owl, eagle, parrot, flamingo, peacock, swan, bat,
+lion, tiger, elephant, giraffe, zebra, monkey, gorilla, kangaroo, koala, panda,
+bear, polar bear, fox, wolf, deer, moose, camel, hippo, rhino, crocodile,
+snake, turtle, frog, lizard, dinosaur, dragon, unicorn, shark, whale, dolphin,
+octopus, jellyfish, crab, lobster, starfish, seahorse, snail, butterfly, bee, spider,
+ladybug, ant, caterpillar, worm, scorpion, sun, moon, star, rainbow, cloud,
+lightning, tornado, snowman, snowflake, volcano, mountain, island, beach, desert, waterfall,
+river, forest, cactus, palm tree, flower, sunflower, rose, tulip, leaf, seaweed,
+house, castle, igloo, tent, lighthouse, windmill, bridge, skyscraper, pyramid, barn,
+church, school, hospital, factory, treehouse, fence, door, window, chimney, staircase,
+car, bus, truck, train, airplane, helicopter, rocket, bicycle, motorcycle, skateboard,
+scooter, boat, sailboat, submarine, tractor, ambulance, fire truck, police car, taxi, hot air balloon,
+umbrella, glasses, sunglasses, hat, crown, shoe, sock, boot, glove, scarf,
+shirt, dress, pants, backpack, purse, wallet, watch, ring, necklace, tie,
+toothbrush, comb, mirror, soap, towel, bathtub, toilet, shower, bed, pillow,
+chair, table, couch, lamp, clock, candle, key, lock, door handle, mailbox,
+phone, laptop, computer, keyboard, television, camera, headphones, microphone, robot, battery,
+light bulb, magnet, telescope, microscope, compass, map, globe, calendar, envelope, scissors,
+pencil, crayon, paintbrush, eraser, ruler, book, notebook, paper plane, stapler, paperclip,
+hammer, saw, screwdriver, wrench, ladder, shovel, bucket, broom, vacuum, wheelbarrow,
+guitar, piano, drum, violin, trumpet, saxophone, harp, banjo, accordion, xylophone,
+football, basketball, baseball, tennis, golf, bowling, soccer goal, trophy, medal, dartboard,
+kite, balloon, yo-yo, teddy bear, puzzle, dice, chess, video game, swing, slide,
+ghost, vampire, zombie, witch, wizard, pirate, ninja, knight, mermaid, alien,
+superhero, robot arm, astronaut, chef, doctor, firefighter, clown, cowboy, king, queen,
+treasure chest, sword, shield, bow and arrow, cannon, anchor, flag, parachute, magic wand, crystal ball,
+heart, skeleton, brain, tooth, eye, nose, ear, hand, foot, mustache,
+beard, fingerprint, footprint, shadow, bubble, fire, campfire, smoke, ice cube, snow globe,
+jump, swim, dance, sleep, sneeze, cry, laugh, yawn, wink, fishing,
+juggling, surfing, skiing, camping, gardening, painting, cooking, reading, singing, running,
+traffic light, stop sign, roller coaster, ferris wheel, carousel, fountain, statue, scarecrow, spaceship, satellite,
+black hole, planet, comet, earth, alarm clock, hourglass, piggy bank, gift, christmas tree, fireworks
+`
+  .split(',')
+  .map((w) => w.trim())
+  .filter(Boolean);

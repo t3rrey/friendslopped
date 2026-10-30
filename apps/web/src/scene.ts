@@ -4,10 +4,12 @@ import { playerColor } from './colors.ts';
 import { buildCubeWorld, makeBubble, makeHalo } from './cubeWorld.ts';
 
 /** Render at a fraction of screen size and let the browser blur it up — the N64 look. */
-const RENDER_SCALE = { n64: 0.38, cube: 0.85 } as const;
+const RENDER_SCALE = { n64: 0.38, cube: 0.85, wii: 0.25 } as const;
 type Theme = keyof typeof RENDER_SCALE;
 /** Games that use the GameCube-style world instead of the village. */
 const CUBE_GAMES = new Set(['tunedin']);
+/** Games with a flat Wii Menu backdrop: no 3D scene at all. */
+const WII_GAMES = new Set(['doodle']);
 const FIGURE_RING = 5.2;
 
 type Mood = 'day' | 'dusk' | 'night' | 'dawn';
@@ -221,7 +223,7 @@ export function mountScene(container: HTMLDivElement): () => void {
     phase = game?.phase;
     meId = me?.id ?? null;
     const activeGame = lobby ? lobby.gameId : browsing;
-    const nextTheme: Theme = activeGame && CUBE_GAMES.has(activeGame) ? 'cube' : 'n64';
+    const nextTheme: Theme = activeGame && CUBE_GAMES.has(activeGame) ? 'cube' : activeGame && WII_GAMES.has(activeGame) ? 'wii' : 'n64';
     if (nextTheme !== theme) {
       theme = nextTheme;
       village.visible = theme === 'n64';
@@ -230,7 +232,7 @@ export function mountScene(container: HTMLDivElement): () => void {
       figures.clear();
       resize();
     }
-    const people = lobby
+    const people = lobby && theme !== 'wii'
       ? lobby.players.map((p) => ({
           id: p.id,
           color: playerColor(p.color),
@@ -287,6 +289,7 @@ export function mountScene(container: HTMLDivElement): () => void {
     last = nowMs;
     const t = (nowMs - start) / 1000;
     const k = 1 - Math.exp(-dt * 1.5);
+    if (theme === 'wii') return;
     if (theme === 'cube') {
       renderCube(t, k);
       return;

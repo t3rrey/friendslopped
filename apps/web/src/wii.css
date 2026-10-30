@@ -1,0 +1,621 @@
+/* ==========================================================================
+   Wii Menu theme (Doodle Channel): white pinstriped backdrop, rounded channel
+   tiles, white pill buttons with sky-blue rims, the curved bottom bar with its
+   big grey clock, Mii avatars and the hand pointer.
+   Everything here is scoped to .theme-wii except the tile on the select screen.
+   ========================================================================== */
+
+.theme-wii {
+  --wii-blue: #34bfed;
+  --wii-blue-deep: #0b94cf;
+  --wii-blue-soft: #dcf4fd;
+  --wii-text: #4c4d53;
+  --wii-sub: #8a8e95;
+  --wii-line: #cdd1d6;
+  --wii-hand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='32' viewBox='0 0 28 34'%3E%3Cpath d='M6.5 3.5a2.5 2.5 0 0 1 5 0V12.6a2.3 2.3 0 0 1 4.5.9a2.2 2.2 0 0 1 4.4.9a2.1 2.1 0 0 1 4.1 1V23c0 4.4-3 8-7.4 8h-3.2c-2.6 0-4.5-1.2-5.9-3.2L2.6 20.6a2.2 2.2 0 0 1 3.5-2.6l.4.5Z' transform='translate(1.2 1.6)' fill='rgba(0,0,0,.28)'/%3E%3Cpath d='M6.5 3.5a2.5 2.5 0 0 1 5 0V12.6a2.3 2.3 0 0 1 4.5.9a2.2 2.2 0 0 1 4.4.9a2.1 2.1 0 0 1 4.1 1V23c0 4.4-3 8-7.4 8h-3.2c-2.6 0-4.5-1.2-5.9-3.2L2.6 20.6a2.2 2.2 0 0 1 3.5-2.6l.4.5Z' fill='%23fff' stroke='%232f9fd0' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M11.5 12.6V17M16 13.5V17.6M20.4 14.4V18.2' fill='none' stroke='%232f9fd0' stroke-width='1.2' stroke-linecap='round'/%3E%3Ctext x='15.6' y='27' font-family='Arial' font-weight='700' font-size='7.5' fill='%232f9fd0' text-anchor='middle'%3E1%3C/text%3E%3C/svg%3E") 8 1, auto;
+  --ink: #4c4d53;
+  --paper: #4c4d53;
+  --yellow: var(--wii-blue-deep);
+  --display: 'M PLUS Rounded 1c', 'Arial Rounded MT Bold', system-ui, sans-serif;
+  --body: 'M PLUS Rounded 1c', system-ui, sans-serif;
+  --radius: 22px;
+  min-height: 100vh;
+  color: var(--wii-text);
+  font-family: var(--body);
+  background:
+    repeating-linear-gradient(0deg, rgba(110, 120, 130, 0.07) 0 1px, transparent 1px 5px),
+    radial-gradient(ellipse 120% 80% at 50% 0%, #ffffff 0%, #eef0f2 55%, #e1e4e8 100%);
+  cursor: var(--wii-hand);
+}
+body:has(.theme-wii) { background: #e4e7ea; }
+.theme-wii button,
+.theme-wii label,
+.theme-wii a,
+.theme-wii summary { cursor: var(--wii-hand); }
+.theme-wii .scene, .theme-wii .crt { display: none; }
+.theme-wii .app { font-family: var(--body); font-weight: 500; }
+.theme-wii ::selection { background: var(--wii-blue-soft); }
+
+/* ---- shared screens restyled (lobby browser, toasts, inputs) --------------- */
+
+.theme-wii .chunky > span { -webkit-text-stroke: 0; text-shadow: 0 2px 0 #fff, 0 4px 10px rgba(60, 70, 80, 0.12); }
+.theme-wii .heading { color: var(--wii-text); font-weight: 800; }
+.theme-wii .heading .chunky > span { animation: none; }
+
+.theme-wii .panel {
+  background: linear-gradient(180deg, #ffffff, #f2f3f5);
+  border: 2px solid var(--wii-line);
+  border-radius: 26px;
+  box-shadow: inset 0 0 0 4px #fff, 0 12px 30px rgba(40, 60, 80, 0.13);
+  backdrop-filter: none;
+}
+.theme-wii .panel-title {
+  font-family: var(--display); font-weight: 800; color: var(--wii-blue-deep);
+  background: #fff; border: 2px solid var(--wii-blue); border-radius: 999px;
+  box-shadow: 0 4px 10px rgba(40, 60, 80, 0.15);
+}
+
+.theme-wii .btn {
+  --fg: var(--wii-text);
+  font-family: var(--display); font-weight: 800; font-size: 18px; letter-spacing: 0.02em;
+  color: var(--fg); text-shadow: none;
+  min-height: 48px; padding: 8px 30px;
+  background: linear-gradient(180deg, #ffffff 0%, #f6f7f8 50%, #e4e7ea 100%);
+  border: 3px solid var(--wii-blue); border-radius: 999px;
+  box-shadow: inset 0 2px 0 #fff, inset 0 -4px 8px rgba(0, 0, 0, 0.05), 0 4px 10px rgba(40, 60, 80, 0.18);
+  transition: transform 160ms cubic-bezier(0.3, 1.6, 0.5, 1), box-shadow 160ms, filter 160ms;
+}
+.theme-wii .btn:hover:not(:disabled) {
+  filter: none; transform: scale(1.05);
+  box-shadow: inset 0 2px 0 #fff, 0 0 0 5px rgba(52, 191, 237, 0.25), 0 8px 18px rgba(40, 60, 80, 0.22);
+}
+.theme-wii .btn:active:not(:disabled) { transform: scale(0.97); box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.1); }
+.theme-wii .btn:disabled { filter: saturate(0.2); opacity: 0.5; cursor: var(--wii-hand); }
+.theme-wii .btn:focus-visible { outline: 3px solid var(--wii-blue); outline-offset: 3px; }
+.theme-wii .btn-sm { min-height: 36px; padding: 4px 16px; font-size: 15px; border-width: 2px; }
+.theme-wii .btn-lg { min-height: 58px; padding: 10px 40px; font-size: 22px; }
+.theme-wii .btn-red {
+  --fg: #fff;
+  background: linear-gradient(180deg, #8de2fd 0%, #34bfed 55%, #149fdb 100%);
+  border-color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 60, 90, 0.4);
+  box-shadow: 0 0 0 3px var(--wii-blue), inset 0 2px 0 rgba(255, 255, 255, 0.6), 0 6px 16px rgba(20, 120, 170, 0.35);
+}
+.theme-wii .btn-red:hover:not(:disabled) { box-shadow: 0 0 0 3px var(--wii-blue), 0 0 0 8px rgba(52, 191, 237, 0.25), 0 10px 22px rgba(20, 120, 170, 0.4); }
+.theme-wii .btn-z { --fg: var(--wii-sub); border-color: var(--wii-line); }
+
+.theme-wii input:not([type='checkbox']):not([type='radio']),
+.theme-wii textarea {
+  width: 100%;
+  background: #fff; color: var(--wii-text);
+  border: 2px solid var(--wii-line); border-radius: 14px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.06);
+  font-family: var(--body); font-weight: 700; font-size: 16px;
+}
+.theme-wii input:focus-visible, .theme-wii textarea:focus-visible { outline: 3px solid rgba(52, 191, 237, 0.5); border-color: var(--wii-blue); outline-offset: 0; }
+.theme-wii input::placeholder, .theme-wii textarea::placeholder { color: #a9adb3; }
+.theme-wii .field > span, .theme-wii .modes legend { color: var(--wii-sub); text-shadow: none; font-weight: 800; }
+.theme-wii .toggle { font-weight: 700; margin: 4px 0; }
+.theme-wii .toggle input { accent-color: var(--wii-blue); }
+.theme-wii .mode, .theme-wii .lobby-row { background: #fff; border: 2px solid var(--wii-line); border-radius: 16px; }
+.theme-wii .mode-on { background: var(--wii-blue-soft); border-color: var(--wii-blue); box-shadow: none; }
+.theme-wii .mode input { accent-color: var(--wii-blue); }
+.theme-wii .count { color: var(--wii-blue-deep); text-shadow: none; font-weight: 800; }
+.theme-wii code { font-family: var(--display); color: var(--wii-blue-deep); font-weight: 800; }
+.theme-wii .join-code input { font-family: var(--display); }
+.theme-wii .hint { color: #e07a12; }
+.theme-wii .waiting { color: var(--wii-sub); text-shadow: none; font-weight: 800; font-size: 18px; }
+.theme-wii .small { color: var(--wii-sub); opacity: 1; }
+.theme-wii .rules ol { padding-left: 22px; display: grid; gap: 8px; }
+.theme-wii .rules b { color: var(--wii-blue-deep); }
+.theme-wii .player-tag, .theme-wii .code-chip {
+  background: #fff; border: 2px solid var(--wii-line); color: var(--wii-sub);
+  box-shadow: 0 3px 8px rgba(40, 60, 80, 0.12);
+}
+.theme-wii .toast {
+  background: #fff; color: var(--wii-text);
+  border: 3px solid var(--wii-blue); box-shadow: 0 10px 30px rgba(40, 60, 80, 0.25);
+}
+.theme-wii .toast-error { border-color: #f06a5a; color: #c0392b; }
+.theme-wii .netbar { background: var(--wii-blue); color: #fff; }
+/* Top right: the bottom corners belong to the Wii Menu bar. */
+.theme-wii .mute {
+  top: 12px; bottom: auto;
+  background: #fff; color: var(--wii-sub);
+  border: 2px solid var(--wii-line); box-shadow: 0 3px 8px rgba(40, 60, 80, 0.15);
+}
+
+/* ---- Mii avatars ----------------------------------------------------------- */
+
+.mii { display: block; overflow: visible; }
+@keyframes mii-bob { 50% { transform: translateY(-3px); } }
+
+/* ---- lobby: the Wii Menu --------------------------------------------------- */
+
+.wii-lobby {
+  flex: 1;
+  display: flex; flex-direction: column; gap: 18px;
+  width: min(1280px, 100%); margin: 0 auto; padding-top: 14px;
+}
+.wii-menu { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 26px; align-items: start; }
+.wii-left { display: flex; flex-direction: column; gap: 22px; }
+.wii-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+
+.channel {
+  position: relative;
+  aspect-ratio: 16 / 9.5;
+  display: flex; align-items: flex-end; justify-content: center;
+  border-radius: 22px; overflow: hidden;
+  background: linear-gradient(180deg, #ffffff, #eef0f2);
+  border: 2px solid #c6cacf;
+  box-shadow: inset 0 0 0 3px #fff, 0 3px 8px rgba(60, 70, 80, 0.12);
+  transition: transform 180ms cubic-bezier(0.3, 1.6, 0.5, 1), box-shadow 180ms, border-color 180ms;
+}
+.channel-empty {
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.045) 0 2px, transparent 2px 5px),
+    linear-gradient(180deg, #f4f5f6, #e2e5e8);
+}
+.channel-mii {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 115%, rgba(52, 191, 237, 0.22), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(52, 191, 237, 0.05) 0 1px, transparent 1px 6px),
+    linear-gradient(180deg, #ffffff, #eef4f7);
+  animation: channel-in 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.channel-mii:hover {
+  z-index: 1; transform: scale(1.06); border-color: var(--wii-blue);
+  box-shadow: inset 0 0 0 3px #fff, 0 0 0 5px rgba(52, 191, 237, 0.3), 0 12px 24px rgba(40, 60, 80, 0.2);
+}
+.channel-me { border-color: var(--wii-blue); box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px rgba(52, 191, 237, 0.35), 0 3px 8px rgba(60, 70, 80, 0.12); }
+.channel-away { filter: grayscale(0.9); opacity: 0.6; }
+.channel .mii { height: 86%; width: auto; margin-bottom: 4%; animation: mii-bob 3s ease-in-out infinite; }
+.channel:nth-child(3n + 2) .mii { animation-delay: -1s; }
+.channel:nth-child(3n + 3) .mii { animation-delay: -2s; }
+.channel-name {
+  position: absolute; left: 8px; right: 8px; bottom: 7px;
+  padding: 1px 10px; border-radius: 999px;
+  font-weight: 800; font-size: 14px; text-align: center; color: var(--wii-text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: rgba(255, 255, 255, 0.9); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.channel-name em { font-style: normal; font-weight: 700; color: var(--wii-blue-deep); }
+.channel-host, .channel-tag {
+  position: absolute; top: 9px; left: 10px;
+  padding: 1px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #fff;
+  background: linear-gradient(180deg, #ffd25a, #f0a400);
+}
+.channel-tag { left: auto; right: 10px; background: #a9adb3; }
+.channel-kick {
+  position: absolute; top: 7px; right: 7px; width: 28px; height: 28px; padding: 0;
+  border-radius: 50%; border: 2px solid var(--wii-line); background: #fff; color: #a0a4aa; font-weight: 800;
+  opacity: 0; transition: opacity 150ms, transform 150ms;
+}
+.channel:hover .channel-kick, .channel-kick:focus-visible { opacity: 1; }
+.channel-kick:hover { transform: scale(1.12); color: #e04a3a; border-color: #f06a5a; }
+@keyframes channel-in { from { transform: scale(0.7); opacity: 0; } }
+
+/* Warm-up pad under the grid. */
+.warmup-pad {
+  display: grid; grid-template-columns: minmax(0, 260px) 1fr; gap: 20px; align-items: center;
+  padding: 14px; border-radius: 26px;
+  background: linear-gradient(180deg, #ffffff, #f2f3f5);
+  border: 2px solid var(--wii-line); box-shadow: inset 0 0 0 4px #fff, 0 8px 22px rgba(40, 60, 80, 0.1);
+}
+.warmup-pad .sketchpad { border: 2px solid #e1e4e7; }
+.warmup-side { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.warmup-side h2 { margin: 0; font-size: 22px; font-weight: 800; color: var(--wii-blue-deep); }
+.warmup-side p { margin: 0; color: var(--wii-sub); font-weight: 700; }
+.mini-palette { display: flex; gap: 8px; margin: 6px 0; }
+.mini-palette .swatch { width: 30px; height: 30px; }
+
+/* The channel preview card on the right: banner, mode, settings, Start. */
+.wii-preview {
+  display: flex; flex-direction: column; gap: 9px;
+  padding: 14px; border-radius: 30px;
+  background: linear-gradient(180deg, #ffffff, #f3f4f6);
+  border: 2px solid var(--wii-line); box-shadow: inset 0 0 0 4px #fff, 0 14px 34px rgba(40, 60, 80, 0.15);
+}
+.channel-banner {
+  position: relative; overflow: hidden;
+  min-height: 112px; padding: 12px 16px;
+  border-radius: 22px; border: 2px solid #bfe9f9;
+  background:
+    repeating-linear-gradient(0deg, rgba(52, 191, 237, 0.1) 0 1px, transparent 1px 22px),
+    linear-gradient(180deg, #ffffff, #e6f6fd);
+}
+.banner-title { position: relative; margin: 0; font-size: 28px; font-weight: 800; color: var(--wii-blue-deep); line-height: 1.1; }
+.banner-sub { position: relative; margin: 2px 0 0; max-width: 62%; font-weight: 700; color: var(--wii-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.banner-art { position: absolute; right: 4px; bottom: 2px; width: 46%; overflow: visible; }
+.scribble {
+  fill: none; stroke: #55575e; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 420; stroke-dashoffset: 420;
+  animation: scribble 7s ease-in-out infinite;
+}
+.scribble-2 { stroke: #f0a400; animation-delay: 1.4s; }
+.scribble-3 { stroke: var(--wii-blue); animation-delay: 2.6s; }
+@keyframes scribble {
+  0% { stroke-dashoffset: 420; opacity: 1; }
+  35%, 85% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+.banner-pencil { animation: pencil 7s ease-in-out infinite; }
+@keyframes pencil {
+  0% { transform: translate(40px, 92px); }
+  20% { transform: translate(96px, 40px); }
+  40% { transform: translate(160px, 30px); }
+  60% { transform: translate(150px, 100px); }
+  80% { transform: translate(200px, 92px); }
+  100% { transform: translate(40px, 92px); }
+}
+
+.wii-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wii-mode {
+  display: flex; flex-direction: column; gap: 2px; text-align: left;
+  padding: 8px 12px; border-radius: 18px;
+  background: #fff; border: 2px solid var(--wii-line); color: var(--wii-text);
+  transition: transform 160ms cubic-bezier(0.3, 1.6, 0.5, 1), border-color 160ms, box-shadow 160ms;
+}
+.wii-mode b { font-size: 17px; font-weight: 800; }
+.wii-mode small { font-size: 11.5px; line-height: 1.25; color: var(--wii-sub); }
+.wii-mode:hover:not(:disabled) { transform: scale(1.03); border-color: var(--wii-blue); }
+.wii-mode-on { background: var(--wii-blue-soft); border-color: var(--wii-blue); box-shadow: 0 0 0 3px rgba(52, 191, 237, 0.22); }
+.wii-mode-on b { color: var(--wii-blue-deep); }
+.wii-mode:disabled { cursor: var(--wii-hand); }
+
+.wii-settings { display: grid; gap: 6px; }
+.wii-setting, .wii-words {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 4px 8px 4px 12px; border-radius: 16px;
+  background: #fff; border: 2px solid #e2e4e7;
+}
+.wii-setting-label { display: flex; flex-direction: column; font-weight: 800; line-height: 1.15; }
+.wii-setting-label small { font-size: 12px; font-weight: 500; color: var(--wii-sub); }
+.wii-setting-ctrl { display: flex; align-items: center; gap: 6px; }
+.wii-setting-value { min-width: 54px; text-align: center; font-size: 20px; font-weight: 800; color: var(--wii-blue-deep); font-variant-numeric: tabular-nums; }
+.wii-arrow {
+  position: relative; width: 30px; height: 30px; padding: 0;
+  border-radius: 50%; border: 2px solid var(--wii-blue);
+  background: radial-gradient(circle at 40% 30%, #ffffff, #d8f2fc);
+  transition: transform 140ms cubic-bezier(0.3, 1.6, 0.5, 1), opacity 140ms;
+}
+.wii-arrow::before {
+  content: ''; position: absolute; inset: 0; margin: auto; width: 0; height: 0;
+  border-style: solid; border-width: 6px 0 6px 9px; border-color: transparent transparent transparent var(--wii-blue);
+  transform: translateX(1px);
+}
+.wii-arrow-left::before { transform: translateX(-1px) rotate(180deg); }
+.wii-arrow:hover:not(:disabled) { transform: scale(1.15); }
+.wii-arrow:disabled { opacity: 0.3; }
+.wii-words { flex-direction: column; align-items: stretch; padding: 8px 10px 8px 12px; }
+.wii-words textarea { resize: vertical; min-height: 40px; padding: 8px 12px; font-size: 15px; }
+.wii-words-list { font-size: 13px; color: var(--wii-sub); }
+.wii-preview .start-box { margin-top: 2px; }
+.wii-preview .wii-start { width: 100%; }
+
+/* ---- the Wii Menu bar ------------------------------------------------------ */
+
+.wii-bar {
+  --edge: clamp(12px, 2.5vw, 28px);
+  position: sticky; bottom: 0; z-index: 5;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  min-height: 136px; margin: auto calc(-1 * var(--edge)) calc(-1 * var(--edge));
+  padding: 30px clamp(18px, 4vw, 54px) 16px;
+}
+.wii-bar-shape { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 -6px 12px rgba(40, 60, 80, 0.1)); }
+.wii-bar-fill { fill: #e8eaed; }
+.wii-bar-edge { fill: none; stroke: var(--wii-blue); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.wii-bar-side { position: relative; justify-self: start; }
+.wii-bar-side-right { justify-self: end; }
+.wii-bar-middle { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.wii-bar-extras { display: flex; align-items: center; gap: 16px; }
+
+.bar-btn {
+  display: grid; place-items: center;
+  width: 86px; height: 86px; margin-top: -44px; padding: 0;
+  border-radius: 50%; border: 3px solid #c6cacf;
+  background: radial-gradient(circle at 50% 30%, #ffffff, #eceef0 60%, #d8dce0);
+  box-shadow: inset 0 0 0 4px #fff, 0 4px 12px rgba(40, 60, 80, 0.2);
+  transition: transform 180ms cubic-bezier(0.3, 1.6, 0.5, 1), border-color 180ms, box-shadow 180ms;
+}
+.bar-btn:hover {
+  transform: scale(1.08); border-color: var(--wii-blue);
+  box-shadow: inset 0 0 0 4px #fff, 0 0 0 6px rgba(52, 191, 237, 0.28), 0 8px 18px rgba(40, 60, 80, 0.25);
+}
+.bar-btn:focus-visible { outline: 3px solid var(--wii-blue); outline-offset: 3px; }
+.bar-wii { font-family: var(--display); font-size: 27px; font-weight: 800; letter-spacing: -0.02em; color: #9ba0a6; }
+.bar-btn:hover .bar-wii { color: var(--wii-blue-deep); }
+.bar-btn svg { width: 40px; fill: #fff; stroke: #9ba0a6; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+.bar-btn:hover svg { stroke: var(--wii-blue-deep); }
+
+.wii-clock { display: flex; flex-direction: column; align-items: center; margin-top: -72px; line-height: 1; }
+.wii-time {
+  font-size: clamp(44px, 6vw, 64px); font-weight: 800; letter-spacing: 0.02em; color: #a6abb1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 0 #fff, 0 -1px 0 #fff, 0 4px 10px rgba(0, 0, 0, 0.1);
+}
+.wii-colon { transition: opacity 200ms; }
+.wii-colon-off { opacity: 0.2; }
+.wii-date { margin-top: 18px; font-size: 20px; font-weight: 700; color: #8a8e95; }
+
+.sd-card {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 6px 16px 6px 10px; border-radius: 10px;
+  background: linear-gradient(180deg, #ffffff, #eef0f2); border: 2px solid #c6cacf;
+  color: var(--wii-sub); font-weight: 700;
+  transition: border-color 150ms, transform 150ms;
+}
+.sd-card b { margin-left: 4px; font-size: 20px; letter-spacing: 0.14em; color: var(--wii-blue-deep); }
+.sd-card:hover { border-color: var(--wii-blue); transform: translateY(-2px); }
+.sd-notch {
+  width: 18px; height: 22px; border-radius: 2px;
+  background: linear-gradient(180deg, #5d6268, #34383d);
+  clip-path: polygon(0 0, 68% 0, 100% 26%, 100% 100%, 0 100%);
+}
+.wii-count { font-weight: 800; color: var(--wii-sub); }
+
+/* ---- dialogs ------------------------------------------------------------------- */
+
+.wii-dim {
+  position: fixed; inset: 0; z-index: 70;
+  display: grid; place-items: center; padding: 20px;
+  background: rgba(30, 36, 44, 0.5);
+  animation: wii-fade 200ms ease-out;
+}
+.wii-dialog {
+  width: min(580px, 100%); max-height: calc(100vh - 40px); overflow: auto;
+  padding: 22px 28px 24px; border-radius: 30px;
+  background: linear-gradient(180deg, #ffffff, #f1f2f4);
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 3px var(--wii-blue), 0 26px 60px rgba(0, 0, 0, 0.35);
+  animation: wii-dialog-in 300ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.wii-dialog-title { margin: 0 0 10px; text-align: center; font-size: 24px; font-weight: 800; color: var(--wii-blue-deep); }
+.wii-dialog-actions { display: flex; justify-content: center; gap: 18px; margin-top: 20px; }
+.wii-dialog-actions .btn { min-width: 150px; }
+.wii-prompt { margin: 22px 0 8px; text-align: center; font-size: 22px; font-weight: 800; }
+@keyframes wii-fade { from { opacity: 0; } }
+@keyframes wii-dialog-in { from { transform: scale(0.85); opacity: 0; } }
+
+/* ---- game screen -------------------------------------------------------------- */
+
+.doodle { width: min(1440px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.doodle-hud {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 16px;
+  /* Room on the right for the mute button. */
+  padding: 8px 64px 8px 10px; border-radius: 999px;
+  background: linear-gradient(180deg, #ffffff, #eef0f2);
+  border: 2px solid var(--wii-line); box-shadow: inset 0 0 0 3px #fff, 0 6px 16px rgba(40, 60, 80, 0.12);
+}
+.doodle-hud .bar-btn { width: 56px; height: 56px; margin: 0; border-width: 2px; }
+.doodle-hud .bar-wii { font-size: 18px; }
+.hud-round { font-weight: 700; color: var(--wii-sub); white-space: nowrap; }
+.hud-round b { font-size: 22px; color: var(--wii-blue-deep); }
+
+.word-hint { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; }
+.word-hint small { font-size: 11px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--wii-sub); }
+.word-hint-wait { font-size: 18px; font-weight: 800; color: var(--wii-sub); }
+.word-letters { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 5px; }
+.hint-letter {
+  display: inline-grid; place-items: end center; min-width: 22px; height: 32px;
+  font-size: 26px; font-weight: 800; line-height: 1; color: var(--wii-text);
+  border-bottom: 3px solid #b9bec4;
+}
+.hint-blank { border-bottom-color: var(--wii-blue); }
+.hint-gap { width: 14px; }
+.word-letters sup { align-self: flex-start; margin-left: 6px; font-size: 13px; font-weight: 800; color: var(--wii-sub); }
+.word-hint-known .hint-letter { color: var(--wii-blue-deep); border-bottom-color: transparent; animation: letter-pop 360ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes letter-pop { from { transform: translateY(6px) scale(0.6); opacity: 0; } }
+
+.doodle-timer { position: relative; display: grid; place-items: center; width: 58px; height: 58px; }
+.doodle-timer svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.timer-track { fill: #fff; stroke: #e1e4e7; stroke-width: 6; }
+.timer-ring { fill: none; stroke: var(--wii-blue); stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 300ms linear, stroke 300ms; }
+.doodle-timer span { position: relative; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.doodle-timer-low .timer-ring { stroke: #f06a5a; }
+.doodle-timer-low span { color: #e04a3a; animation: timer-pulse 0.5s ease-in-out infinite alternate; }
+@keyframes timer-pulse { to { transform: scale(1.18); } }
+
+.doodle-body { display: grid; grid-template-columns: 230px minmax(0, 1fr) 310px; gap: 14px; align-items: start; }
+
+.doodle-players ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mii-row {
+  display: grid; grid-template-columns: 26px 46px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 5px 10px 5px 8px; border-radius: 20px;
+  background: #fff; border: 2px solid #e1e4e7; box-shadow: 0 2px 6px rgba(40, 60, 80, 0.08);
+  transition: background 300ms, border-color 300ms, transform 300ms;
+}
+.mii-row .mii { width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(180deg, #eef7fb, #d6ecf6); }
+.mii-rank { font-size: 13px; font-weight: 800; color: var(--wii-sub); }
+.mii-info { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.mii-info b { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mii-info em { font-style: normal; font-weight: 700; color: var(--wii-blue-deep); }
+.mii-info small { font-weight: 700; color: var(--wii-sub); }
+.mii-row-me { border-color: var(--wii-blue); }
+.mii-row-drawing { border-color: #f0b400; box-shadow: 0 0 0 3px rgba(240, 180, 0, 0.25); }
+.mii-row-guessed { background: linear-gradient(180deg, #ecfbec, #ccf2cc); border-color: #7fd67f; animation: guessed 500ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+.mii-row-gone { opacity: 0.45; filter: grayscale(1); }
+@keyframes guessed { 40% { transform: scale(1.06); } }
+.pencil-icon { width: 22px; height: 22px; fill: #ffd34a; stroke: #7a5a10; stroke-width: 1.6; stroke-linejoin: round; }
+
+.doodle-stage { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.board-frame {
+  position: relative; padding: 8px; border-radius: 24px;
+  background: linear-gradient(180deg, #ffffff, #eef0f2);
+  border: 2px solid var(--wii-line); box-shadow: inset 0 0 0 3px #fff, 0 12px 28px rgba(40, 60, 80, 0.14);
+}
+.sketchpad {
+  display: block; width: 100%; height: auto; aspect-ratio: 4 / 3;
+  border-radius: 14px; background: #fff; touch-action: none;
+  box-shadow: inset 0 0 0 1px #e1e4e7;
+}
+.phase-draw .board-frame { border-color: var(--wii-blue); }
+
+.board-overlay {
+  position: absolute; inset: 8px; overflow: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  padding: 20px; border-radius: 14px; text-align: center;
+  background: rgba(250, 251, 252, 0.9); backdrop-filter: blur(3px);
+  animation: wii-fade 300ms ease-out;
+}
+.board-overlay h2 { margin: 0; font-size: clamp(20px, 3vw, 30px); font-weight: 800; }
+.overlay-kicker { margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--wii-blue-deep); }
+.reveal-word { display: inline-block; color: var(--wii-blue-deep); animation: letter-pop 500ms cubic-bezier(0.3, 1.6, 0.5, 1) 100ms both; }
+.word-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+.mii-big { width: 120px; height: 120px; animation: mii-bob 2s ease-in-out infinite; }
+
+.turn-scores {
+  list-style: none; margin: 0; padding: 0; width: min(580px, 100%);
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px;
+}
+.turn-scores li {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 3px 14px 3px 4px; border-radius: 999px;
+  background: #fff; border: 2px solid #e1e4e7; font-weight: 700; text-align: left;
+}
+.turn-scores span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.turn-scores .mii { width: 34px; height: 34px; border-radius: 50%; background: #eef7fb; }
+.turn-scores b { color: var(--wii-sub); }
+.turn-scored b { color: #1f9a36; }
+
+.podium-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
+.podium { display: flex; align-items: flex-end; justify-content: center; gap: 10px; }
+.stand { display: flex; flex-direction: column; align-items: center; gap: 2px; width: clamp(96px, 14vw, 140px); animation: stand-in 600ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.stand .mii { width: 80px; height: 80px; }
+.stand-1 { animation-delay: 700ms; }
+.stand-2 { animation-delay: 250ms; }
+.stand-3 { animation-delay: 450ms; }
+.stand-1 .mii { width: 104px; height: 104px; animation: mii-bob 1.4s ease-in-out infinite; }
+.stand b { max-width: 100%; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stand small { font-weight: 700; color: var(--wii-sub); }
+.stand-block { width: 100%; margin-top: 6px; border-radius: 14px 14px 4px 4px; background: linear-gradient(180deg, #ffffff, #dde1e5); border: 2px solid #c6cacf; }
+.stand-1 .stand-block { height: 110px; }
+.stand-2 .stand-block { height: 76px; }
+.stand-3 .stand-block { height: 52px; }
+.medal {
+  position: relative; display: grid; place-items: center; width: 34px; height: 34px; margin-top: -16px;
+  border-radius: 50%; border: 2px solid #fff; color: #fff; font-weight: 800; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.medal-gold { background: radial-gradient(circle at 35% 30%, #fff3b0, #f5c400 50%, #c99400); }
+.medal-silver { background: radial-gradient(circle at 35% 30%, #ffffff, #c0c3cc 50%, #8e929c); }
+.medal-bronze { background: radial-gradient(circle at 35% 30%, #ffd7b0, #cd7f32 50%, #94531c); }
+.podium-rest { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; margin: 0; padding: 0 0 0 20px; font-weight: 700; color: var(--wii-sub); }
+@keyframes stand-in { from { transform: translateY(40px); opacity: 0; } }
+
+.stage-caption { margin: 0; min-height: 1.4em; text-align: center; font-weight: 700; color: var(--wii-sub); }
+
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 18px;
+  padding: 10px 14px; border-radius: 26px;
+  background: linear-gradient(180deg, #ffffff, #eef0f2);
+  border: 2px solid var(--wii-line); box-shadow: inset 0 0 0 3px #fff, 0 6px 16px rgba(40, 60, 80, 0.1);
+}
+.palette { display: grid; grid-template-columns: repeat(13, 22px); gap: 4px; }
+.swatch {
+  width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  background: var(--swatch); border: 2px solid rgba(0, 0, 0, 0.14);
+  transition: transform 120ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.swatch:hover { transform: scale(1.2); }
+.swatch-on { transform: scale(1.15); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--wii-blue); }
+.sizes, .tools { display: flex; align-items: center; gap: 6px; }
+.size, .tool {
+  display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
+  background: #fff; border: 2px solid var(--wii-line);
+  transition: transform 120ms cubic-bezier(0.3, 1.6, 0.5, 1), border-color 120ms;
+}
+.size { border-radius: 50%; }
+.size span { display: block; border-radius: 50%; background: var(--wii-text); }
+.tool { border-radius: 14px; }
+.size:hover, .tool:hover { transform: translateY(-2px); border-color: var(--wii-blue); }
+.size-on, .tool-on { border-color: var(--wii-blue); background: var(--wii-blue-soft); box-shadow: 0 0 0 3px rgba(52, 191, 237, 0.22); }
+.tool svg { width: 24px; height: 24px; fill: none; stroke: #5a5f66; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tool .icon-solid { fill: var(--wii-blue); stroke: none; }
+.tool .pencil-icon { fill: #ffd34a; stroke: #7a5a10; stroke-width: 1.6; }
+
+.doodle-chat {
+  display: flex; flex-direction: column; height: min(660px, calc(100vh - 160px)); min-height: 320px; overflow: hidden;
+  border-radius: 24px; background: #fff;
+  border: 2px solid var(--wii-line); box-shadow: inset 0 0 0 3px #fff, 0 10px 24px rgba(40, 60, 80, 0.1);
+}
+.chat-title {
+  margin: 0; padding: 10px 16px; font-size: 16px; font-weight: 800; color: #fff;
+  background: linear-gradient(180deg, #8de2fd, #34bfed 60%, #1aaee6); text-shadow: 0 1px 2px rgba(0, 60, 90, 0.35);
+}
+.chat-lines {
+  flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 6px 0;
+  background: repeating-linear-gradient(180deg, transparent 0 29px, #e9f4f9 29px 30px);
+}
+.line { padding: 4px 14px; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
+.line b { font-weight: 800; color: color-mix(in srgb, var(--who, #4c4d53) 65%, #2a2a2a); }
+.line-secret { background: rgba(122, 214, 122, 0.14); color: #2b7a2b; }
+.line-guessed, .line-word { font-weight: 800; color: #1f9a36; }
+.line-word { background: rgba(122, 214, 122, 0.18); }
+.line-close { font-weight: 800; color: #d68a00; }
+.line-system { font-weight: 700; color: var(--wii-blue-deep); }
+.chat-input { padding: 8px; background: #f8f9fa; border-top: 2px solid #eef0f2; }
+.theme-wii .chat-input input { min-height: 42px; border-radius: 999px; padding: 6px 16px; }
+
+/* ---- responsive ------------------------------------------------------------- */
+
+@media (max-width: 1180px) {
+  .doodle-body { grid-template-columns: 210px minmax(0, 1fr); }
+  .doodle-chat { grid-column: 1 / -1; height: 340px; }
+  .wii-menu { grid-template-columns: minmax(0, 1fr) 330px; }
+}
+@media (max-width: 960px) {
+  .wii-menu { grid-template-columns: 1fr; }
+  .wii-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* Only pin the bar where the lobby fits above it; otherwise its clock would float over settings. */
+@media (max-height: 760px), (max-width: 960px) {
+  .wii-bar { position: relative; }
+}
+@media (max-width: 760px) {
+  .doodle-body { grid-template-columns: 1fr; }
+  .doodle-stage { order: 1; }
+  .doodle-chat { order: 2; height: 300px; }
+  .doodle-players { order: 3; }
+  .doodle-hud { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; border-radius: 28px; padding-right: 58px; }
+  .hud-round { display: none; }
+  .hint-letter { min-width: 16px; height: 26px; font-size: 20px; }
+  .palette { grid-template-columns: repeat(13, minmax(0, 1fr)); width: 100%; }
+  .swatch { width: auto; height: auto; aspect-ratio: 1; }
+  .wii-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .warmup-pad { display: none; }
+  .wii-grid .channel-empty:nth-child(n + 7) { display: none; }
+  .wii-bar { min-height: 120px; }
+  .bar-btn { width: 64px; height: 64px; margin-top: -26px; }
+  .bar-wii { font-size: 20px; }
+  .wii-clock { margin-top: -40px; }
+  .wii-date { margin-top: 8px; font-size: 16px; }
+  .wii-bar-extras { flex-direction: column; gap: 4px; }
+}
+
+/* ==========================================================================
+   Wii channel tile on the game select screen (not theme-scoped)
+   ========================================================================== */
+
+.channel-case {
+  position: relative; display: flex; flex-direction: column; gap: 12px;
+  padding: 18px 16px; text-align: left; cursor: pointer; color: #4c4d53;
+  border: 3px solid var(--ink); border-radius: 16px;
+  background: linear-gradient(180deg, #f8f9fa, #d9dde2);
+  box-shadow: inset 0 2px 0 #fff, 0 7px 0 var(--ink), 0 16px 26px rgba(0, 0, 0, 0.45);
+  transition: transform 180ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.channel-case:hover { transform: translateY(-8px) rotate(-1.5deg); }
+.channel-case:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.channel-tile {
+  position: relative; aspect-ratio: 4 / 3; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border-radius: 22px; border: 3px solid #34bfed;
+  box-shadow: inset 0 0 0 3px #fff, 0 4px 10px rgba(0, 0, 0, 0.2);
+  transition: box-shadow 200ms;
+}
+.channel-case:hover .channel-tile { box-shadow: inset 0 0 0 3px #fff, 0 0 0 6px rgba(52, 191, 237, 0.35), 0 4px 10px rgba(0, 0, 0, 0.2); }
+.channel-tile-art { font-size: 64px; line-height: 1; color: #34bfed; transition: transform 400ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+.channel-case:hover .channel-tile-art { transform: rotate(-12deg) translateY(-4px); }
+.channel-tile-name { font-family: 'M PLUS Rounded 1c', sans-serif; font-size: 24px; font-weight: 800; color: #4c4d53; }

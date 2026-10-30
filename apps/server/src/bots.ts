@@ -2,14 +2,16 @@
 //   pnpm bots ABCD 5                      → 5 bots join lobby ABCD (any game)
 //   pnpm bots                             → bots host a Mafia lobby and play to the end
 //   GAME=tunedin MODE=teams pnpm bots     → same, for another game/mode
+//   GAME=doodle pnpm bots                 → bots scribble and guess random words
 import { WebSocket } from 'ws';
 import type { LobbyState, ServerMessage } from '@friendslopped/shared';
+import { CANVAS_H, CANVAS_W, WORDS, type DoodleView } from '@friendslopped/doodle';
 import type { MafiaView } from '@friendslopped/mafia';
 import type { DialView } from '@friendslopped/tunedin';
 
 const [codeArg, countArg] = process.argv.slice(2);
 const GAME = process.env.GAME ?? 'mafia';
-const MODE = process.env.MODE ?? (GAME === 'mafia' ? 'speed' : 'party');
+const MODE = process.env.MODE ?? ({ mafia: 'speed', doodle: 'classic' } as Record<string, string>)[GAME] ?? 'party';
 const URL = process.env.SERVER_URL ?? 'ws://localhost:3001/ws';
 const count = Number(countArg ?? (codeArg ? 4 : 6));
 const NAMES = ['Bowser', 'Yoshi', 'Wario', 'Toad', 'Peach', 'Kirby', 'Fox', 'Falco', 'Ness', 'Samus', 'Link', 'Zelda'];
@@ -31,6 +33,11 @@ function bot(i: number, onLobby?: (code: string) => void) {
     }
     if (msg.type === 'error') console.log(`[bot${i}] error: ${msg.message}`);
     if (msg.type !== 'lobby' || !msg.lobby) return;
+    if (msg.lobby.gameId === 'doodle') {
+      const done = playDoodle(i, msg.lobby as LobbyState<unknown, DoodleView>, send, onLobby, count);
+      if (done && i === 0 && onLobby) setTimeout(() => process.exit(0), 300);
+      return;
+    }
     if (msg.lobby.gameId === 'tunedin') {
       const done = playTunedIn(i, msg.lobby as LobbyState<unknown, DialView>, send, onLobby, count);
       if (done && i === 0 && onLobby) setTimeout(() => process.exit(0), 300);
@@ -131,6 +138,62 @@ function playTunedIn(
   } else if (g.phase === 'gameOver') {
     dialActed.set(i, key);
     if (i === 0) console.log(`=== winners: ${g.winnerTeam !== null ? g.teams[g.winnerTeam]!.name : g.winnerIds.map((id) => g.players.find((p) => p.id === id)?.name).join(', ')}`);
+    return true;
+  }
+  return false;
+}
+
+const doodleActed = new Map<number, string>();
+
+/** Bots draw random squiggles and guess random words. Returns true once the game is over. */
+function playDoodle(
+  i: number,
+  lobby: LobbyState<unknown, DoodleView>,
+  send: (msg: object) => void,
+  host: ((code: string) => void) | undefined,
+  count: number,
+): boolean {
+  if (host && lobby.status === 'waiting') {
+    host(lobby.code);
+    if (lobby.players.length >= count && !lobby.startError) send({ type: 'startGame' });
+  }
+  const g = lobby.game;
+  if (!g) return false;
+  const key = `${g.phase}${g.round}${g.drawerId}`;
+  if (doodleActed.get(i) === key) return g.phase === 'gameOver';
+  doodleActed.set(i, key);
+  const act = (action: object, delay: number) => setTimeout(() => send({ type: 'gameAction', action }), delay);
+  // Later actions are skipped once the turn has moved on.
+  const stillOn = () => doodleActed.get(i) === key;
+  const isDrawer = g.drawerId === g.meId;
+
+  if (i === 0) console.log(`--- ${g.phase} r${g.round} drawer=${g.players.find((p) => p.id === g.drawerId)?.name} ${g.hint}`);
+  if (g.phase === 'choose' && isDrawer) act({ type: 'choose', index: 0 }, 800 + Math.random() * 1500);
+  if (g.phase === 'draw' && isDrawer) {
+    for (let s = 1; s <= 12; s++) {
+      setTimeout(() => {
+        if (!stillOn()) return;
+        let x = Math.random() * CANVAS_W;
+        let y = Math.random() * CANVAS_H;
+        const p: number[] = [];
+        for (let k = 0; k < 20; k++) {
+          x = Math.min(CANVAS_W, Math.max(0, x + (Math.random() - 0.5) * 80));
+          y = Math.min(CANVAS_H, Math.max(0, y + (Math.random() - 0.5) * 80));
+          p.push(Math.round(x), Math.round(y));
+        }
+        send({ type: 'gameAction', action: { type: 'draw', op: { k: 'line', s, c: 13 + (s % 13), w: 4 + (s % 4) * 6, p } } });
+      }, s * 700);
+    }
+  }
+  if (g.phase === 'draw' && !isDrawer) {
+    for (let k = 1; k <= 6; k++) {
+      setTimeout(() => {
+        if (stillOn()) send({ type: 'gameAction', action: { type: 'chat', text: pick(WORDS)! } });
+      }, k * 2500 + Math.random() * 2000);
+    }
+  }
+  if (g.phase === 'gameOver') {
+    if (i === 0) console.log(`=== winners: ${g.winnerIds.map((id) => g.players.find((p) => p.id === id)?.name).join(', ')}`);
     return true;
   }
   return false;

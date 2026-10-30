@@ -71,7 +71,9 @@ export type ServerMessage =
   | { type: 'lobbies'; lobbies: LobbySummary[] }
   | { type: 'lobby'; lobby: LobbyState | null; serverNow: number }
   | { type: 'error'; message: string }
-  | { type: 'kicked' };
+  | { type: 'kicked' }
+  /** A game-specific event relayed without a full lobby update (e.g. brush strokes). */
+  | { type: 'gameEvent'; event: unknown };
 
 export const NAME_MAX = 16;
 export const LOBBY_NAME_MAX = 28;

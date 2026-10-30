@@ -9,6 +9,7 @@ import {
   type MafiaAction,
   type MafiaConfig,
 } from '@friendslopped/mafia';
+import * as doodle from '@friendslopped/doodle';
 import * as tunedIn from '@friendslopped/tunedin';
 import type { GameDefinition } from './types.ts';
 
@@ -60,8 +61,34 @@ const tunedInGame: GameDefinition<tunedIn.DialConfig> = {
   },
 };
 
+const doodleGame: GameDefinition<doodle.DoodleConfig> = {
+  info: {
+    id: 'doodle',
+    name: 'Doodle Channel',
+    tagline: 'One draws, everyone guesses. Quick hands, quicker typing.',
+    minPlayers: doodle.MIN_PLAYERS,
+    maxPlayers: doodle.MAX_PLAYERS,
+    modes: doodle.MODES.map(({ id, name, description }) => ({ id, name, description })),
+  },
+  defaultConfig: () => ({ ...doodle.DEFAULT_CONFIG }),
+  normalizeConfig: (raw, prev) => doodle.normalizeConfig(raw, prev),
+  startError: doodle.validateConfig,
+  create(opts) {
+    const game = new doodle.DoodleGame(opts);
+    return {
+      handle: (id, action, ctx) => game.handle(id, action as doodle.DoodleAction, ctx),
+      stream: (id, action) => game.stream(id, action),
+      tick: (now) => game.tick(now),
+      view: (id) => game.view(id),
+      playerLeft: (id, now) => game.playerLeft(id, now),
+      isOver: () => game.isOver(),
+    };
+  },
+};
+
 // Register new games here; lobbies, browsing and hosting work for all of them.
 export const GAMES = new Map<string, GameDefinition<any>>([
   [mafia.info.id, mafia],
   [tunedInGame.info.id, tunedInGame],
+  [doodleGame.info.id, doodleGame],
 ]);

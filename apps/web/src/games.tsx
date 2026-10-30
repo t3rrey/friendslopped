@@ -1,5 +1,8 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { LobbyState } from '@friendslopped/shared';
+import { DoodleGame } from './doodle/DoodleGame.tsx';
+import { DoodleLobby } from './doodle/DoodleLobby.tsx';
+import { DoodleRules, DoodleSettings } from './doodle/DoodleSettings.tsx';
 import { MafiaGame } from './mafia/MafiaGame.tsx';
 import { MafiaRules, MafiaSettings } from './mafia/MafiaSettings.tsx';
 import { TunedInGame } from './tunedin/TunedInGame.tsx';
@@ -7,8 +10,8 @@ import { TunedInLobby } from './tunedin/TunedInLobby.tsx';
 import { TunedInRules, TunedInSettings } from './tunedin/TunedInSettings.tsx';
 
 export interface ClientGame {
-  /** Visual style: N64 cartridge-era or GameCube disc-era. */
-  theme: 'n64' | 'cube';
+  /** Visual style: N64 cartridge-era, GameCube disc-era or Wii Menu. */
+  theme: 'n64' | 'cube' | 'wii';
   icon: ReactNode;
   labelArt: string;
   Settings: ComponentType<{ lobby: LobbyState; editable: boolean }>;
@@ -36,5 +39,14 @@ export const CLIENT_GAMES: Record<string, ClientGame> = {
     Rules: TunedInRules,
     Game: TunedInGame,
     Lobby: TunedInLobby,
+  },
+  doodle: {
+    theme: 'wii',
+    icon: '✎',
+    labelArt: 'repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.04) 0 1px, transparent 1px 4px), linear-gradient(180deg, #ffffff, #e6eef3)',
+    Settings: DoodleSettings,
+    Rules: DoodleRules,
+    Game: DoodleGame,
+    Lobby: DoodleLobby,
   },
 };

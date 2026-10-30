@@ -44,4 +44,9 @@ export const sfx = {
   death: () => seq([220, 185, 147, 110], 0.16, 'sawtooth', 0.05),
   buzz: () => seq([140, 120], 0.08, 'sawtooth', 0.05),
   fanfare: () => seq([523, 523, 523, 659, 784, 1047], 0.11, 'square', 0.05),
+  // Softer sine blips for the Wii-style Doodle Channel.
+  hover: () => tone(1568, 0, 0.04, 'sine', 0.025),
+  plink: () => seq([1319, 1760], 0.04, 'sine', 0.06),
+  chime: () => seq([784, 988, 1175, 1568], 0.07, 'sine', 0.09),
+  pop: () => tone(660, 0, 0.08, 'sine', 0.06),
 };

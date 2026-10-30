@@ -94,6 +94,14 @@ export const inviteLink = (code: string) => `${location.origin}/?join=${code}`;
 
 export const gameAction = (action: unknown) => send({ type: 'gameAction', action });
 
+const eventListeners = new Set<(event: unknown) => void>();
+
+/** Game events (like brush strokes) arrive outside the lobby state; listeners run as they arrive. */
+export function onGameEvent(listener: (event: unknown) => void) {
+  eventListeners.add(listener);
+  return () => void eventListeners.delete(listener);
+}
+
 function receive(msg: ServerMessage) {
   switch (msg.type) {
     case 'welcome':
@@ -119,6 +127,9 @@ function receive(msg: ServerMessage) {
     case 'kicked':
       sfx.buzz();
       toast('The host removed you from the lobby.', 'error');
+      return;
+    case 'gameEvent':
+      for (const l of eventListeners) l(msg.event);
       return;
   }
 }

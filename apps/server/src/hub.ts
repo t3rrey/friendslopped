@@ -199,6 +199,11 @@ export class Hub {
       }
       case 'gameAction': {
         if (!lobby?.game) return fail('No game running.');
+        const event = lobby.game.stream?.(s.id, msg.action);
+        if (event !== undefined) {
+          if (event !== null) this.relay(lobby, s.id, event);
+          return;
+        }
         const error = lobby.game.handle(s.id, msg.action, { now: this.now(), isHost });
         if (error) fail(error);
         this.broadcastLobby(lobby);
@@ -283,6 +288,15 @@ export class Hub {
       if (!s?.conns.size) continue;
       const msg: ServerMessage = { type: 'lobby', lobby: this.stateFor(lobby, id), serverNow };
       for (const c of s.conns) c.send(msg);
+    }
+  }
+
+  /** Sends a game event to everyone in the lobby except the player who caused it. */
+  private relay(lobby: Lobby, fromId: string, event: unknown) {
+    const msg: ServerMessage = { type: 'gameEvent', event };
+    for (const id of lobby.playerIds) {
+      if (id === fromId) continue;
+      for (const c of this.sessions.get(id)?.conns ?? []) c.send(msg);
     }
   }
 
