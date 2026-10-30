@@ -324,11 +324,24 @@ export class Hub {
         return;
       }
       case 'gameAction': {
-        if (!s.lobbyCode) return fail('No game running.');
-        await this.mutateLobby(s.lobbyCode, (lobby) => {
-          if (!lobby.game) return deny('No game running.');
+        const code = s.lobbyCode;
+        if (!code) return fail('No game running.');
+        await this.store.locked([code], async () => {
+          const rec = await this.store.getLobby(code);
+          const lobby = rec && hydrate(rec);
+          if (!lobby?.game) return fail('No game running.');
+          // Streamed actions (brush strokes) save quietly and go straight to the other players.
+          const event = lobby.game.stream?.(s.id, msg.action);
+          if (event === null) return;
+          if (event !== undefined) {
+            await this.store.putLobby(dehydrate(lobby), { summary: summaryOf(lobby), deadline: deadlineOf(lobby, this.now()) });
+            const others = lobby.playerIds.filter((id) => id !== s.id);
+            await Promise.all(others.map((id) => this.bus.publish(sessionChannel(id), { t: 'event', event })));
+            return;
+          }
           const error = lobby.game.handle(s.id, msg.action, { now: this.now(), isHost: lobby.hostId === s.id });
           if (error) fail(error);
+          await this.commit(lobby);
         });
         return;
       }
@@ -398,6 +411,10 @@ export class Hub {
     if (msg.t === 'lobbies') return run(this.sendLobbyList());
     const sessionId = channel.slice('session:'.length);
     if (msg.t === 'session') return run(this.syncSession(sessionId, msg.kicked));
+    if (msg.t === 'event') {
+      for (const conn of this.local.get(sessionId)?.conns.keys() ?? []) conn.send({ type: 'gameEvent', event: msg.event });
+      return;
+    }
     // Several players of one lobby on this instance each get the same message; load the lobby once.
     this.dirtyLobbies.add(msg.code);
     if (this.dirtyLobbies.size === 1) queueMicrotask(() => run(this.flushLobbies()));

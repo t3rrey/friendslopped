@@ -9,6 +9,7 @@ pnpm bots         # bots host their own lobby and play a full game
 pnpm bots ABCD 5  # 5 bots join lobby ABCD (any game) so you can test alone
 GAME=tunedin MODE=teams pnpm bots   # bots play a full game of another game/mode
 GAME=frenchtoast pnpm bots          # French Toast bots (they judge and guess at random)
+GAME=doodle pnpm bots               # bots scribble and guess in Doodle Channel
 pnpm test         # rules engine tests
 pnpm build && pnpm start   # production: one server on :3001 serves the client too
 ```
@@ -24,6 +25,7 @@ Each browser tab is its own player (the session lives in `sessionStorage`), so y
 | `packages/shared` | Lobby protocol shared by every game (messages, lobby state) |
 | `packages/mafia` | Mafia rules engine: pure, deterministic and unit-tested |
 | `packages/tunedin` | Tuned In (a Wavelength-style game) rules engine and spectrum deck |
+| `packages/doodle` | Doodle Channel (a skribbl.io-style game) rules engine and word list |
 | `packages/frenchtoast` | French Toast rules engine, noun decks and hint deck |
 | `apps/server` | WebSocket server: sessions, lobbies, host controls, game registry (`src/games`). The `Hub` keeps no state of its own; lobbies live in a `Store` (memory or Redis) and servers talk over a `Bus` |
 | `apps/web` | React client with a low-poly Three.js village rendered at low resolution |
@@ -34,7 +36,9 @@ Each browser tab is its own player (the session lives in `sessionStorage`), so y
 ### Adding a game
 1. Write the rules as a package (see `packages/mafia`).
 2. Register a `GameDefinition` in `apps/server/src/games/index.ts`.
-3. Register the client UI (`Settings`, `Rules`, `Game`) in `apps/web/src/games.tsx`.
+3. Register the client UI (`Settings`, `Rules`, `Game`, optionally a `Lobby` and `theme`) in `apps/web/src/games.tsx`.
+
+High-frequency actions (like brush strokes) can skip the full lobby broadcast: implement `stream` on the `GameInstance`. The hub saves the lobby quietly and relays the returned event to everyone else over the `Bus` as a `gameEvent`. Events can overtake lobby snapshots between instances, so include a revision clients can compare (see `canvasRev` in `packages/doodle`).
 
 Your engine needs `snapshot()` and a static `restore()` (see `packages/mafia`) so a match can be saved to the store between messages.
 
@@ -64,3 +68,12 @@ Based on *French Toast* by Peter C. Hayward (Allplay). One player is the **Alien
 - **Winning:** Typing the exact noun wins the word on the spot (case, articles and plurals don't matter). The Alien can also accept a near-miss with "That's the word!".
 - **Co-op** (2+ players): the crew wins or loses together. A word cracked in round 1 earns 6 toast points, down to 1 in round 6. The Alien role rotates each word.
 - **Teams** (4+ players): each team has an Alien, and both see the same word. Teams alternate rounds, and only the active team guesses. If the word survives round 6, the other team gets one guess to steal it. A miss means nobody scores.
+
+## Doodle Channel rules
+A skribbl.io-style drawing game with a Wii Menu look (Mii avatars, channel-tile lobby, Wii bar with a clock).
+
+- Each round, everyone takes one turn drawing. The drawer picks one of a few words (host sets 1–5) and draws it with a pen, bucket fill, eraser, undo and clear.
+- Everyone else types guesses in the chat. Correct guesses are hidden, and a guess one letter off gets a private "close!" hint. Players who already guessed can chat with the drawer privately.
+- Guessers score 50–500 depending on how fast they guess. The drawer scores the average of what the guessers earned. Letters are revealed as hints while the clock runs.
+- **Classic**: the turn ends when everyone has guessed or time runs out. **Blitz**: the first correct guess drops the clock to 15 seconds.
+- The host can set rounds, draw time, word choices, hints, and add custom words (optionally custom words only). Highest score after the last round wins.

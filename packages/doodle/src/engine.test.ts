@@ -1,0 +1,175 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanOp, DEFAULT_CONFIG, DoodleGame, normalizeConfig, parseWords, validateConfig } from './engine.ts';
+import type { DoodleConfig } from './types.ts';
+
+const host = { now: 0, isHost: true };
+const at = (now: number) => ({ now, isHost: false });
+const players = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
+const line = { k: 'line', s: 1, c: 13, w: 10, p: [10, 10, 50, 60] } as const;
+
+function game(n = 3, config: Partial<DoodleConfig> = {}, modeId = 'classic') {
+  return new DoodleGame({ players: players(n), config: { ...DEFAULT_CONFIG, ...config }, modeId, now: 0, random: () => 0.3 });
+}
+
+/** Starts drawing: the drawer picks the first word. Returns the drawer id and the word. */
+function draw(g: DoodleGame, now = 0) {
+  const drawer = g.view('p0').drawerId;
+  g.handle(drawer, { type: 'choose', index: 0 }, at(now));
+  return { drawer, word: g.view(drawer).word! };
+}
+
+test('config is clamped and custom-only needs enough words', () => {
+  const c = normalizeConfig({ rounds: 99, drawTime: 87, hints: -2, customWords: 'a', customOnly: true });
+  assert.deepEqual([c.rounds, c.drawTime, c.hints, c.customOnly], [10, 90, 0, true]);
+  assert.match(validateConfig(c, 3, 'classic')!, /at least 3 custom words/);
+  assert.equal(validateConfig({ ...c, customWords: 'cat, dog,\nbig fish' }, 3, 'classic'), null);
+  assert.match(validateConfig(DEFAULT_CONFIG, 1, 'classic')!, /at least 2/);
+  assert.deepEqual(parseWords('Cat, cat , ,ice  cream\nDOG'), ['Cat', 'ice cream', 'DOG']);
+});
+
+test('only the drawer sees the choices and the word; others get a mask', () => {
+  const g = game();
+  assert.equal(g.phase, 'choose');
+  const drawer = g.view('p0').drawerId;
+  const other = drawer === 'p0' ? 'p1' : 'p0';
+  assert.equal(g.view(drawer).choices!.length, 3);
+  assert.equal(g.view(other).choices, null);
+  const { word } = draw(g);
+  assert.equal(g.phase, 'draw');
+  assert.equal(g.view(other).word, null);
+  assert.equal(g.view(other).hint.length, word.length);
+  assert.ok(!/[a-z]/i.test(g.view(other).hint), 'no letters revealed yet');
+});
+
+test('a correct guess is hidden, scores by speed, and ends the turn when everyone has it', () => {
+  const g = game(3, { drawTime: 100 });
+  const { drawer, word } = draw(g);
+  const [a, b] = ['p0', 'p1', 'p2'].filter((id) => id !== drawer) as [string, string];
+
+  g.handle(a, { type: 'chat', text: `  ${word.toUpperCase()} ` }, at(0));
+  assert.equal(g.view(a).word, word, 'guessers learn the word');
+  assert.equal(g.view(b).word, null);
+  assert.ok(!g.view(b).chat.some((l) => l.text.toLowerCase().includes(word.toLowerCase())), 'the guess is not shown');
+  assert.ok(g.view(b).chat.some((l) => l.kind === 'guessed'));
+
+  g.handle(a, { type: 'chat', text: 'so easy' }, at(0));
+  assert.ok(g.view(drawer).chat.some((l) => l.kind === 'secret'), 'drawer sees guessed chat');
+  assert.ok(!g.view(b).chat.some((l) => l.kind === 'secret'), 'non-guessers do not');
+
+  g.handle(b, { type: 'chat', text: word }, at(50_000));
+  assert.equal(g.phase, 'turnEnd');
+  const v = g.view(b);
+  const pts = (id: string) => v.players.find((p) => p.id === id)!;
+  assert.equal(pts(a).turnPoints, 500);
+  assert.equal(pts(b).turnPoints, 275);
+  assert.equal(pts(drawer).turnPoints, 388, 'drawer earns the average');
+  assert.equal(pts(a).score, 500);
+  assert.equal(v.turnResult!.reason, 'allGuessed');
+  assert.ok(v.chat.some((l) => l.kind === 'secret'), 'secrets go public after the turn');
+});
+
+test('close guesses get a private nudge', () => {
+  const g = game(3, { customWords: 'giraffe, kitten, potato', customOnly: true });
+  const { drawer, word } = draw(g);
+  const [a, b] = ['p0', 'p1', 'p2'].filter((id) => id !== drawer) as [string, string];
+  g.handle(a, { type: 'chat', text: word.slice(0, -1) }, at(0));
+  assert.ok(g.view(a).chat.some((l) => l.kind === 'close'));
+  assert.ok(!g.view(b).chat.some((l) => l.kind === 'close'));
+  assert.ok(g.view(b).chat.some((l) => l.kind === 'chat'), 'the guess itself is public');
+});
+
+test('hints reveal letters over time and the turn times out', () => {
+  const g = game(2, { drawTime: 90, hints: 2, customWords: 'elephant', customOnly: true, wordChoices: 1 });
+  assert.equal(g.phase, 'draw', 'a single choice skips straight to drawing');
+  const guesser = g.view('p0').drawerId === 'p0' ? 'p1' : 'p0';
+  const letters = () => g.view(guesser).hint.replace(/_/g, '').length;
+  assert.equal(g.tick(29_000), false);
+  assert.equal(letters(), 0);
+  assert.equal(g.tick(30_000), true);
+  assert.equal(letters(), 1);
+  g.tick(60_000);
+  assert.equal(letters(), 2);
+  g.tick(90_000);
+  assert.equal(g.phase, 'turnEnd');
+  assert.equal(g.view(guesser).turnResult!.reason, 'timeUp');
+  assert.equal(g.view(guesser).word, 'elephant');
+});
+
+test('blitz: the first correct guess drops the clock', () => {
+  const g = game(3, { drawTime: 80 }, 'blitz');
+  const { drawer, word } = draw(g);
+  const guesser = ['p0', 'p1', 'p2'].find((id) => id !== drawer)!;
+  g.handle(guesser, { type: 'chat', text: word }, at(10_000));
+  assert.equal(g.phaseEndsAt, 25_000);
+});
+
+test('everyone draws once per round, then the game ends', () => {
+  const g = game(3, { rounds: 2 });
+  const drawers: string[] = [];
+  let now = 0;
+  while (g.phase !== 'gameOver') {
+    drawers.push(g.view('p0').drawerId);
+    draw(g, now);
+    now = g.phaseEndsAt;
+    g.tick(now);
+    assert.equal(g.phase, 'turnEnd');
+    now = g.phaseEndsAt;
+    g.tick(now);
+  }
+  assert.deepEqual(drawers, ['p0', 'p1', 'p2', 'p0', 'p1', 'p2']);
+  assert.ok(g.view('p0').winnerIds.length > 0);
+});
+
+test('only the drawer can draw; ops are validated, undone by stroke, and cleared', () => {
+  const g = game();
+  const { drawer } = draw(g);
+  const other = drawer === 'p0' ? 'p1' : 'p0';
+  assert.equal(g.stream(other, { type: 'draw', op: line }), null);
+  assert.equal(g.stream(drawer, { type: 'chat', text: 'hi' }), undefined, 'non-drawing actions fall through');
+  assert.equal(g.stream(drawer, { type: 'draw', op: { ...line, p: [1, 2, 3] } }), null, 'odd point count');
+  const rev = g.view(other).canvasRev;
+  assert.deepEqual(g.stream(drawer, { type: 'draw', op: { ...line, p: [-5, 9999] } }), { kind: 'op', op: { ...line, p: [0, 600] }, rev: rev + 1 });
+  g.stream(drawer, { type: 'draw', op: { ...line, s: 2 } });
+  g.stream(drawer, { type: 'draw', op: { ...line, s: 2 } });
+  assert.equal(g.view(other).canvas.length, 3);
+  assert.deepEqual(g.stream(drawer, { type: 'undo' }), { kind: 'undo', rev: rev + 4 });
+  assert.equal(g.view(other).canvas.length, 1, 'undo removes the whole last stroke');
+  g.stream(drawer, { type: 'clear' });
+  assert.equal(g.view(other).canvas.length, 0);
+  assert.equal(cleanOp({ k: 'fill', s: 1, c: 99, x: 5, y: 5 })!.c, 25, 'colour clamped to palette');
+});
+
+test('drawer leaving ends the turn; dropping below two players ends the game', () => {
+  const g = game(3);
+  const { drawer } = draw(g);
+  g.playerLeft(drawer, 0);
+  assert.equal(g.phase, 'turnEnd');
+  assert.equal(g.view('p2').turnResult!.reason, 'drawerLeft');
+  g.playerLeft(drawer === 'p1' ? 'p2' : 'p1', 0);
+  assert.equal(g.phase, 'gameOver');
+});
+
+test('host can skip the choosing phase and the turn', () => {
+  const g = game();
+  g.handle('p0', { type: 'advance' }, host);
+  assert.equal(g.phase, 'draw', 'a word is picked automatically');
+  g.handle('p0', { type: 'advance' }, host);
+  assert.equal(g.phase, 'turnEnd');
+  assert.equal(g.view('p1').turnResult!.reason, 'skipped');
+  assert.ok(g.handle('p1', { type: 'advance' }, at(0)));
+});
+
+test('a snapshot restores mid-turn, hints and all', () => {
+  const g = game(3, { drawTime: 90, hints: 2 });
+  const { drawer, word } = draw(g);
+  g.stream(drawer, { type: 'draw', op: line });
+  const copy = DoodleGame.restore(JSON.parse(JSON.stringify(g.snapshot())));
+  assert.deepEqual(copy.view('p1'), g.view('p1'));
+  assert.equal(copy.deadline(), 30_000, 'next hint is the next deadline');
+  const guesser = ['p0', 'p1', 'p2'].find((id) => id !== drawer)!;
+  copy.handle(guesser, { type: 'chat', text: word }, at(1000));
+  assert.ok(copy.view(guesser).players.find((p) => p.id === guesser)!.guessed);
+  copy.tick(30_000);
+  assert.match(copy.view(drawer).hint, /[^_ ]/, 'a letter is revealed after a restore');
+});

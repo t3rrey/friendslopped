@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@friendslopped/frenchtoast": "workspace:*",
+    "@friendslopped/doodle": "workspace:*",
     "@friendslopped/mafia": "workspace:*",
     "@friendslopped/shared": "workspace:*",
     "@friendslopped/tunedin": "workspace:*",

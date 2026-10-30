@@ -5,7 +5,7 @@ import { Button, ChunkyText } from '../ui.tsx';
 import { CLIENT_GAMES } from '../games.tsx';
 import { AlienSprite, ToastSprite } from '../frenchtoast/sprites.tsx';
 
-const LOCKED = ['Coming Soon'];
+const LOCKED: string[] = [];
 
 export function GameSelect({ onPick }: { onPick: (gameId: string) => void }) {
   const games = useNet((s) => s.games);
@@ -42,6 +42,22 @@ export function GameSelect({ onPick }: { onPick: (gameId: string) => void }) {
       <div className="carts">
         {games.map((g) => {
           const client = CLIENT_GAMES[g.id];
+          if (client?.theme === 'wii') {
+            return (
+              <button key={g.id} type="button" className="channel-case" onClick={() => onPick(g.id)}>
+                <span className="channel-tile" style={{ background: client.labelArt }}>
+                  <span className="channel-tile-art">{client.icon}</span>
+                  <span className="channel-tile-name">{g.name}</span>
+                </span>
+                <span className="cart-meta">
+                  {g.tagline}
+                  <small>
+                    {g.minPlayers}–{g.maxPlayers} players · {g.modes.length} modes
+                  </small>
+                </span>
+              </button>
+            );
+          }
           if (client?.theme === 'toast') {
             return (
               <button key={g.id} type="button" className="gb-cart" onClick={() => onPick(g.id)}>

@@ -7,13 +7,14 @@ import { buildToastWorld, makeAlienFigure, makeMiniUfo } from './toastWorld.ts';
 /**
  * Render at a fraction of screen size and let the browser upscale it: blurry
  * for the N64 look, near-native for GameCube, chunky hard pixels for French Toast.
+ * The Wii Menu theme has a flat CSS backdrop and renders no 3D scene at all.
  */
-const RENDER_SCALE = { n64: 0.38, cube: 0.85, toast: 0.26 } as const;
+const RENDER_SCALE = { n64: 0.38, cube: 0.85, toast: 0.26, wii: 0.25 } as const;
 type Theme = keyof typeof RENDER_SCALE;
 /** Games with their own world instead of the village. */
-const GAME_THEMES: Record<string, Theme> = { tunedin: 'cube', frenchtoast: 'toast' };
+const GAME_THEMES: Record<string, Theme> = { tunedin: 'cube', frenchtoast: 'toast', doodle: 'wii' };
 const FIGURE_RING = 5.2;
-const RING: Record<Theme, number> = { n64: FIGURE_RING, cube: FIGURE_RING + 0.8, toast: 9.4 };
+const RING: Record<Theme, number> = { n64: FIGURE_RING, cube: FIGURE_RING + 0.8, toast: 9.4, wii: FIGURE_RING };
 
 type Mood = 'day' | 'dusk' | 'night' | 'dawn';
 const MOODS: Record<Mood, { sky: number; ambient: number; sun: number; sunIntensity: number; fire: number; celestial: number }> = {
@@ -246,7 +247,7 @@ export function mountScene(container: HTMLDivElement): () => void {
       figures.clear();
       resize();
     }
-    const people = lobby
+    const people = lobby && theme !== 'wii'
       ? lobby.players.map((p) => ({
           id: p.id,
           color: playerColor(p.color),
@@ -303,6 +304,7 @@ export function mountScene(container: HTMLDivElement): () => void {
     last = nowMs;
     const t = (nowMs - start) / 1000;
     const k = 1 - Math.exp(-dt * 1.5);
+    if (theme === 'wii') return;
     if (theme === 'cube') {
       renderCube(t, k);
       return;

@@ -289,3 +289,32 @@ test('a French Toast word plays out with players spread over three instances', a
   assert.equal(phases.size, 1, `everyone agrees on the phase: ${[...phases]}`);
   assert.notEqual([...phases][0], 'guess');
 });
+
+test('Doodle strokes reach players on other instances without a full lobby update', async () => {
+  const { a, b, c } = cluster();
+  const host = await new Client(a, 'Host').join();
+  const p2 = await new Client(b, 'P2').join();
+  const p3 = await new Client(c, 'P3').join();
+  const clients = [host, p2, p3];
+  await lobbyOf(host, [p2, p3], 'doodle', 'classic');
+  await host.send({ type: 'startGame' });
+  const view = () => host.lobby!.game as { drawerId: string; phase: string; choices: string[] | null; canvas: unknown[]; canvasRev: number };
+  const drawer = clients.find((cl) => cl.id === view().drawerId)!;
+  const [watcher] = clients.filter((cl) => cl !== drawer) as [Client];
+  await drawer.send({ type: 'gameAction', action: { type: 'choose', index: 0 } });
+  assert.equal(view().phase, 'draw');
+
+  const lobbyMsgs = watcher.msgs.filter((m) => m.type === 'lobby').length;
+  const op = { k: 'line', s: 1, c: 13, w: 10, p: [10, 10, 40, 40] };
+  await drawer.send({ type: 'gameAction', action: { type: 'draw', op } });
+  const events = watcher.msgs.flatMap((m) => (m.type === 'gameEvent' ? [m.event] : []));
+  assert.deepEqual(events, [{ kind: 'op', op, rev: view().canvasRev + 1 }]);
+  assert.equal(watcher.msgs.filter((m) => m.type === 'lobby').length, lobbyMsgs, 'no full lobby re-send per stroke');
+  assert.equal(drawer.msgs.filter((m) => m.type === 'gameEvent').length, 0, 'the drawer is not echoed');
+
+  // The stroke was saved: anyone who refreshes sees it.
+  await watcher.send({ type: 'gameAction', action: { type: 'chat', text: 'is it a line' } });
+  assert.equal((watcher.lobby!.game as { canvas: unknown[] }).canvas.length, 1);
+  await watcher.send({ type: 'gameAction', action: { type: 'draw', op } });
+  assert.equal(drawer.msgs.filter((m) => m.type === 'gameEvent').length, 0, 'only the drawer can draw');
+});

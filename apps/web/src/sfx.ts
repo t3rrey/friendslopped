@@ -53,4 +53,9 @@ export const sfx = {
   warble: () => seq([700, 900, 650, 950], 0.035, 'sine', 0.07),
   cracked: () => seq([523, 659, 784, 1047, 784, 1047, 1319], 0.08, 'square', 0.05),
   soggy: () => seq([392, 370, 349, 330, 196], 0.14, 'triangle', 0.08),
+  // Softer sine blips for the Wii-style Doodle Channel.
+  hover: () => tone(1568, 0, 0.04, 'sine', 0.025),
+  plink: () => seq([1319, 1760], 0.04, 'sine', 0.06),
+  chime: () => seq([784, 988, 1175, 1568], 0.07, 'sine', 0.09),
+  pop: () => tone(660, 0, 0.08, 'sine', 0.06),
 };

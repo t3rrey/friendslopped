@@ -8,6 +8,12 @@ export interface GameContext {
 /** A running match. Lobbies talk to every game through this interface. */
 export interface GameInstance {
   handle(playerId: string, action: unknown, ctx: GameContext): string | null;
+  /**
+   * Optional fast path for high-frequency actions like brush strokes. Return an
+   * event to relay to the other players instead of re-sending the whole lobby,
+   * null to drop the action, or undefined to fall back to `handle`.
+   */
+  stream?(playerId: string, action: unknown): unknown;
   /** Advance timers; returns true if anything changed. */
   tick(now: number): boolean;
   view(playerId: string): unknown;

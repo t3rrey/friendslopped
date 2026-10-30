@@ -9,6 +9,7 @@ import {
   type MafiaConfig,
 } from '@friendslopped/mafia';
 import * as frenchToast from '@friendslopped/frenchtoast';
+import * as doodle from '@friendslopped/doodle';
 import * as tunedIn from '@friendslopped/tunedin';
 import type { GameDefinition, GameInstance } from './types.ts';
 
@@ -83,9 +84,31 @@ const frenchToastGame: GameDefinition<frenchToast.ToastConfig> = {
   restore: (data) => wrap(frenchToast.FrenchToastGame.restore(data)),
 };
 
+/** Doodle also streams brush strokes, and reveals hints between phase changes. */
+function wrapDoodle(game: doodle.DoodleGame): GameInstance {
+  return { ...wrap(game), stream: (id, action) => game.stream(id, action), deadline: () => game.deadline() };
+}
+
+const doodleGame: GameDefinition<doodle.DoodleConfig> = {
+  info: {
+    id: 'doodle',
+    name: 'Doodle Channel',
+    tagline: 'One draws, everyone guesses. Quick hands, quicker typing.',
+    minPlayers: doodle.MIN_PLAYERS,
+    maxPlayers: doodle.MAX_PLAYERS,
+    modes: doodle.MODES.map(({ id, name, description }) => ({ id, name, description })),
+  },
+  defaultConfig: () => ({ ...doodle.DEFAULT_CONFIG }),
+  normalizeConfig: (raw, prev) => doodle.normalizeConfig(raw, prev),
+  startError: doodle.validateConfig,
+  create: (opts) => wrapDoodle(new doodle.DoodleGame(opts)),
+  restore: (data) => wrapDoodle(doodle.DoodleGame.restore(data)),
+};
+
 // Register new games here; lobbies, browsing and hosting work for all of them.
 export const GAMES = new Map<string, GameDefinition<any>>([
   [mafia.info.id, mafia],
   [tunedInGame.info.id, tunedInGame],
   [frenchToastGame.info.id, frenchToastGame],
+  [doodleGame.info.id, doodleGame],
 ]);

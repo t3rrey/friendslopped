@@ -41,7 +41,9 @@ export type BusMessage =
   /** This session's own state changed (joined, left, kicked): recompute what it sees. */
   | { t: 'session'; kicked?: boolean }
   /** The public lobby list changed. */
-  | { t: 'lobbies' };
+  | { t: 'lobbies' }
+  /** A game event (like a brush stroke) for this session, sent without a fresh lobby view. */
+  | { t: 'event'; event: unknown };
 
 /**
  * Shared state for every server instance. Nothing here may be cached by the Hub,
