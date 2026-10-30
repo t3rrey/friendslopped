@@ -6,15 +6,20 @@
     "dev": "tsx watch src/index.ts",
     "start": "NODE_ENV=production tsx src/index.ts",
     "typecheck": "tsc -p .",
-    "bots": "tsx src/bots.ts"
+    "bots": "tsx src/bots.ts",
+    "bundle": "esbuild src/vercel.ts --bundle --platform=node --format=esm --target=node22 --external:ws --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/ws.mjs",
+    "test": "tsx --test src/*.test.ts"
   },
   "devDependencies": {
-    "@types/ws": "8.18.2"
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2"
   },
   "dependencies": {
+    "@friendslopped/frenchtoast": "workspace:*",
     "@friendslopped/mafia": "workspace:*",
     "@friendslopped/shared": "workspace:*",
     "@friendslopped/tunedin": "workspace:*",
+    "ioredis": "6.0.0",
     "ws": "8.22.0"
   }
 }

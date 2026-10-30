@@ -88,3 +88,26 @@ test('psychic leaving skips the round', () => {
   g.playerLeft(g.view('p0').psychicId, 0);
   assert.equal(g.phase, 'reveal');
 });
+
+/** What a client actually receives. */
+const wire = (v: unknown) => JSON.parse(JSON.stringify(v));
+
+test('a game survives a JSON snapshot round trip mid-round', () => {
+  const g = party();
+  const psychic = g.view('p0').psychicId;
+  const others = ['p0', 'p1', 'p2', 'p3'].filter((id) => id !== psychic);
+  g.handle(psychic, { type: 'clue', text: 'Lukewarm tea' }, ctx);
+  g.handle(others[0]!, { type: 'dial', value: 61 }, ctx);
+
+  const copy = TunedInGame.restore(JSON.parse(JSON.stringify(g.snapshot())));
+  for (const id of ['p0', 'p1', 'p2', 'p3']) assert.deepEqual(wire(copy.view(id)), wire(g.view(id)));
+
+  for (const game of [g, copy]) {
+    for (const id of others) game.handle(id, { type: 'lock' }, ctx);
+  }
+  assert.equal(copy.phase, 'reveal');
+  for (const id of ['p0', 'p1', 'p2', 'p3']) assert.deepEqual(wire(copy.view(id)), wire(g.view(id)));
+  // Shuffles after the restore still work (the RNG is rebuilt, not serialised).
+  copy.tick(Number.MAX_SAFE_INTEGER);
+  assert.equal(copy.view('p0').round, 2);
+});

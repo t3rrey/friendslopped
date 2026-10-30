@@ -2,13 +2,18 @@ import * as THREE from 'three';
 import { getState, subscribe } from './net.ts';
 import { playerColor } from './colors.ts';
 import { buildCubeWorld, makeBubble, makeHalo } from './cubeWorld.ts';
+import { buildToastWorld, makeAlienFigure, makeMiniUfo } from './toastWorld.ts';
 
-/** Render at a fraction of screen size and let the browser blur it up — the N64 look. */
-const RENDER_SCALE = { n64: 0.38, cube: 0.85 } as const;
+/**
+ * Render at a fraction of screen size and let the browser upscale it: blurry
+ * for the N64 look, near-native for GameCube, chunky hard pixels for French Toast.
+ */
+const RENDER_SCALE = { n64: 0.38, cube: 0.85, toast: 0.26 } as const;
 type Theme = keyof typeof RENDER_SCALE;
-/** Games that use the GameCube-style world instead of the village. */
-const CUBE_GAMES = new Set(['tunedin']);
+/** Games with their own world instead of the village. */
+const GAME_THEMES: Record<string, Theme> = { tunedin: 'cube', frenchtoast: 'toast' };
 const FIGURE_RING = 5.2;
+const RING: Record<Theme, number> = { n64: FIGURE_RING, cube: FIGURE_RING + 0.8, toast: 9.4 };
 
 type Mood = 'day' | 'dusk' | 'night' | 'dawn';
 const MOODS: Record<Mood, { sky: number; ambient: number; sun: number; sunIntensity: number; fire: number; celestial: number }> = {
@@ -182,7 +187,14 @@ export function mountScene(container: HTMLDivElement): () => void {
   const village = new THREE.Group();
   const cube = buildCubeWorld();
   cube.group.visible = false;
-  scene.add(ambient, sun, village, cube.group);
+  const toast = buildToastWorld();
+  toast.group.visible = false;
+  scene.add(ambient, sun, village, cube.group, toast.group);
+  const saucers = [makeMiniUfo(), makeMiniUfo()];
+  for (const u of saucers) {
+    u.visible = false;
+    scene.add(u);
+  }
   village.add(fireLight);
 
   const celestial = new THREE.Mesh(new THREE.IcosahedronGeometry(3, 1), new THREE.MeshBasicMaterial({ color: 0xfff07a, fog: false }));
@@ -213,19 +225,23 @@ export function mountScene(container: HTMLDivElement): () => void {
   const figures = new Map<string, Figure>();
   let meId: string | null = null;
   let phase: string | undefined;
+  let alienIds: string[] = [];
   let theme: Theme = 'n64';
 
   const sync = () => {
     const { lobby, me, browsing } = getState();
-    const game = lobby?.game as { phase?: string; players?: { id: string; alive?: boolean }[] } | null | undefined;
+    const game = lobby?.game as { phase?: string; alienIds?: string[]; players?: { id: string; alive?: boolean }[] } | null | undefined;
     phase = game?.phase;
+    alienIds = game?.alienIds ?? [];
     meId = me?.id ?? null;
     const activeGame = lobby ? lobby.gameId : browsing;
-    const nextTheme: Theme = activeGame && CUBE_GAMES.has(activeGame) ? 'cube' : 'n64';
+    const nextTheme: Theme = (activeGame && GAME_THEMES[activeGame]) || 'n64';
     if (nextTheme !== theme) {
       theme = nextTheme;
       village.visible = theme === 'n64';
       cube.group.visible = theme === 'cube';
+      toast.group.visible = theme === 'toast';
+      for (const u of saucers) u.visible = false;
       for (const f of figures.values()) scene.remove(f.group);
       figures.clear();
       resize();
@@ -247,12 +263,12 @@ export function mountScene(container: HTMLDivElement): () => void {
     people.forEach((p, i) => {
       let f = figures.get(p.id);
       if (!f) {
-        f = theme === 'cube' ? makeBubble(p.color) : makeFigure(p.color);
+        f = theme === 'cube' ? makeBubble(p.color) : theme === 'toast' ? makeAlienFigure(p.color) : makeFigure(p.color);
         figures.set(p.id, f);
         scene.add(f.group);
       }
       const a = (i / people.length) * Math.PI * 2;
-      const ring = theme === 'cube' ? FIGURE_RING + 0.8 : FIGURE_RING;
+      const ring = RING[theme];
       f.group.position.set(Math.cos(a) * ring, 0, Math.sin(a) * ring);
       f.group.lookAt(0, 0, 0);
       f.alive = p.alive;
@@ -289,6 +305,10 @@ export function mountScene(container: HTMLDivElement): () => void {
     const k = 1 - Math.exp(-dt * 1.5);
     if (theme === 'cube') {
       renderCube(t, k);
+      return;
+    }
+    if (theme === 'toast') {
+      renderToast(t, k);
       return;
     }
     const mood = MOODS[moodFor(phase, t)];
@@ -369,6 +389,49 @@ export function mountScene(container: HTMLDivElement): () => void {
     }
     renderer.render(scene, camera);
   }
+  function renderToast(t: number, k: number) {
+    const horizon = toast.update(t, phase, k);
+    (scene.background as THREE.Color).copy(horizon);
+    scene.fog!.color.copy(horizon);
+    (scene.fog as THREE.Fog).near = 30;
+    (scene.fog as THREE.Fog).far = 95;
+    ambient.color.set(0xffe0ec);
+    ambient.groundColor.set(0x5a2a4a);
+    sun.color.set(0xfff1dc);
+    sun.intensity = 2;
+
+    // Swing around the table, dipping in and out like a Mario Party board intro.
+    const orbit = t * 0.07;
+    const radius = figures.size ? 21 : 26;
+    camera.position.set(Math.cos(orbit) * radius, 9 + Math.sin(t * 0.25) * 1.5, Math.sin(orbit) * radius);
+    camera.lookAt(0, 2.5, 0);
+
+    halo.visible = false;
+    marker.visible = false;
+    let i = 0;
+    let saucer = 0;
+    for (const [id, f] of figures) {
+      // Hop in place, squashing on landing.
+      const hop = Math.abs(Math.sin(t * 2.6 + i * 1.1));
+      f.body.position.y = hop * 0.35;
+      f.body.scale.set(1 + (1 - hop) * 0.12, 1 - (1 - hop) * 0.12, 1 + (1 - hop) * 0.12);
+      if (id === meId) {
+        marker.visible = true;
+        marker.position.set(f.group.position.x, 3.4 + Math.sin(t * 3) * 0.15, f.group.position.z);
+        marker.rotation.y = t * 2.5;
+      }
+      const u = alienIds.includes(id) ? saucers[saucer++] : undefined;
+      if (u) {
+        u.visible = true;
+        u.position.set(f.group.position.x, (id === meId ? 4.4 : 3.3) + Math.sin(t * 2 + i) * 0.2, f.group.position.z);
+        u.rotation.y = t * 3;
+      }
+      i++;
+    }
+    for (; saucer < saucers.length; saucer++) saucers[saucer]!.visible = false;
+    renderer.render(scene, camera);
+  }
+
   frame();
 
   return () => {

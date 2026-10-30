@@ -79,3 +79,4 @@ export const LOBBY_NAME_MAX = 28;
 export function cleanName(raw: unknown, max = NAME_MAX): string {
   return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
+export * from './snapshot.ts';

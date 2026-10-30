@@ -1,5 +1,8 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { LobbyState } from '@friendslopped/shared';
+import { FrenchToastGame } from './frenchtoast/FrenchToastGame.tsx';
+import { FrenchToastLobby } from './frenchtoast/FrenchToastLobby.tsx';
+import { FrenchToastRules, FrenchToastSettings } from './frenchtoast/FrenchToastSettings.tsx';
 import { MafiaGame } from './mafia/MafiaGame.tsx';
 import { MafiaRules, MafiaSettings } from './mafia/MafiaSettings.tsx';
 import { TunedInGame } from './tunedin/TunedInGame.tsx';
@@ -7,8 +10,8 @@ import { TunedInLobby } from './tunedin/TunedInLobby.tsx';
 import { TunedInRules, TunedInSettings } from './tunedin/TunedInSettings.tsx';
 
 export interface ClientGame {
-  /** Visual style: N64 cartridge-era or GameCube disc-era. */
-  theme: 'n64' | 'cube';
+  /** Visual style: N64 cartridge-era, GameCube disc-era, or French Toast's pixel-art breakfast planet. */
+  theme: 'n64' | 'cube' | 'toast';
   icon: ReactNode;
   labelArt: string;
   Settings: ComponentType<{ lobby: LobbyState; editable: boolean }>;
@@ -36,5 +39,14 @@ export const CLIENT_GAMES: Record<string, ClientGame> = {
     Rules: TunedInRules,
     Game: TunedInGame,
     Lobby: TunedInLobby,
+  },
+  frenchtoast: {
+    theme: 'toast',
+    icon: '🍞',
+    labelArt: 'radial-gradient(circle at 50% 120%, #ff8a2a 0 30%, transparent 31%), repeating-conic-gradient(from 0deg at 50% 50%, #ff7aa2 0 25%, #fff4dc 0 50%) 0 0 / 22px 22px',
+    Settings: FrenchToastSettings,
+    Rules: FrenchToastRules,
+    Game: FrenchToastGame,
+    Lobby: FrenchToastLobby,
   },
 };

@@ -3,12 +3,13 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import type { ClientMessage, ServerMessage } from '@friendslopped/shared';
-import { Hub, type Connection } from './hub.ts';
+import { handleConnection, MAX_MESSAGE_BYTES } from './connection.ts';
+import { Hub } from './hub.ts';
+import { createMemoryBackend } from './store/memory.ts';
+import { createRedisBackend } from './store/redis.ts';
 
 const PORT = Number(process.env.PORT ?? 3001);
 const WEB_DIST = fileURLToPath(new URL('../../web/dist/', import.meta.url));
-const MAX_MESSAGE_BYTES = 4096;
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
@@ -20,8 +21,10 @@ const MIME: Record<string, string> = {
   '.json': 'application/json',
 };
 
-const hub = new Hub();
-setInterval(() => hub.tick(), 250);
+// One process can keep lobbies in memory. Set REDIS_URL to share them between several servers.
+const backend = process.env.REDIS_URL ? createRedisBackend(process.env.REDIS_URL) : createMemoryBackend();
+const hub = new Hub(backend.store, backend.bus());
+hub.start();
 
 // Serves the built web client in production; in dev, Vite serves it and proxies /ws here.
 const server = createServer(async (req, res) => {
@@ -39,29 +42,6 @@ const server = createServer(async (req, res) => {
 });
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MESSAGE_BYTES });
-
-wss.on('connection', (ws) => {
-  const conn: Connection = {
-    send: (msg: ServerMessage) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg)),
-  };
-  let session: ReturnType<Hub['hello']> | null = null;
-
-  ws.on('message', (data) => {
-    let msg: ClientMessage;
-    try {
-      msg = JSON.parse(String(data));
-    } catch {
-      return;
-    }
-    if (!msg || typeof msg.type !== 'string') return;
-    if (!session) {
-      if (msg.type === 'hello') session = hub.hello(conn, msg);
-      return;
-    }
-    hub.handle(session, msg, conn);
-  });
-
-  ws.on('close', () => session && hub.disconnect(session, conn));
-});
+wss.on('connection', (ws) => handleConnection(hub, ws));
 
 server.listen(PORT, () => console.log(`friendslopped server on http://localhost:${PORT}`));

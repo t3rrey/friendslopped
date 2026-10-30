@@ -3,8 +3,9 @@ import { NAME_MAX } from '@friendslopped/shared';
 import { connect, useNet } from '../net.ts';
 import { Button, ChunkyText } from '../ui.tsx';
 import { CLIENT_GAMES } from '../games.tsx';
+import { AlienSprite, ToastSprite } from '../frenchtoast/sprites.tsx';
 
-const LOCKED = ['Coming Soon', 'Coming Soon'];
+const LOCKED = ['Coming Soon'];
 
 export function GameSelect({ onPick }: { onPick: (gameId: string) => void }) {
   const games = useNet((s) => s.games);
@@ -41,6 +42,28 @@ export function GameSelect({ onPick }: { onPick: (gameId: string) => void }) {
       <div className="carts">
         {games.map((g) => {
           const client = CLIENT_GAMES[g.id];
+          if (client?.theme === 'toast') {
+            return (
+              <button key={g.id} type="button" className="gb-cart" onClick={() => onPick(g.id)}>
+                <span className="gb-cart-shell">
+                  <span className="gb-cart-ridges" aria-hidden />
+                  <span className="gb-cart-label" style={{ background: client.labelArt }}>
+                    <span className="gb-cart-art" aria-hidden>
+                      <AlienSprite mood="close" className="gb-cart-alien" />
+                      <ToastSprite className="gb-cart-toast" />
+                    </span>
+                    <span className="gb-cart-name">{g.name}</span>
+                  </span>
+                  <span className="cart-meta">
+                    {g.tagline}
+                    <small>
+                      {g.minPlayers}–{g.maxPlayers} players · {g.modes.length} modes
+                    </small>
+                  </span>
+                </span>
+              </button>
+            );
+          }
           if (client?.theme === 'cube') {
             return (
               <button key={g.id} type="button" className="disc-case" onClick={() => onPick(g.id)}>

@@ -1,3 +1,4 @@
+import { decode, encode } from '@friendslopped/shared';
 import type { DialAction, DialConfig, DialMode, DialModeId, DialPhase, DialView, Side, Spectrum, Team } from './types.ts';
 import { SPECTRUMS } from './spectrums.ts';
 
@@ -134,6 +135,17 @@ export class TunedInGame {
     }));
     for (let t = 0; t < this.config.psychicTurns; t++) this.psychicOrder.push(...this.seats.map((s) => s.id));
     this.startRound(opts.now);
+  }
+
+  /** Plain-JSON copy of the whole game, so a match can live outside one process. */
+  snapshot(): unknown {
+    return encode(this);
+  }
+
+  static restore(data: unknown): TunedInGame {
+    const game = Object.assign(Object.create(TunedInGame.prototype) as TunedInGame, decode(data));
+    game.random = Math.random;
+    return game;
   }
 
   private shuffle<T>(xs: T[]): T[] {

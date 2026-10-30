@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { ClientMessage, GameInfo, LobbyState, LobbySummary, ServerMessage } from '@friendslopped/shared';
+import type { ToastView } from '@friendslopped/frenchtoast';
 import { sfx } from './sfx.ts';
+import { toastCues } from './frenchtoast/cues.ts';
 
 export interface NetState {
   status: 'idle' | 'connecting' | 'open' | 'reconnecting';
@@ -133,6 +135,7 @@ function playCues(prev: LobbyState | null, next: LobbyState | null) {
   const a = prev?.game as CueView | null | undefined;
   const b = next?.game as CueView | null | undefined;
   if (prev && next && next.players.length > prev.players.length) sfx.join();
+  if (next?.gameId === 'frenchtoast' && b) return toastCues(a as ToastView | null | undefined, b as ToastView);
   if (!b?.phase || a?.phase === b.phase) return;
   if (b.phase === 'night') sfx.night();
   else if (b.phase === 'gameOver') sfx.fanfare();
