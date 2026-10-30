@@ -128,11 +128,12 @@ test('only the drawer can draw; ops are validated, undone by stroke, and cleared
   assert.equal(g.stream(other, { type: 'draw', op: line }), null);
   assert.equal(g.stream(drawer, { type: 'chat', text: 'hi' }), undefined, 'non-drawing actions fall through');
   assert.equal(g.stream(drawer, { type: 'draw', op: { ...line, p: [1, 2, 3] } }), null, 'odd point count');
-  assert.deepEqual(g.stream(drawer, { type: 'draw', op: { ...line, p: [-5, 9999] } }), { kind: 'op', op: { ...line, p: [0, 600] } });
+  const rev = g.view(other).canvasRev;
+  assert.deepEqual(g.stream(drawer, { type: 'draw', op: { ...line, p: [-5, 9999] } }), { kind: 'op', op: { ...line, p: [0, 600] }, rev: rev + 1 });
   g.stream(drawer, { type: 'draw', op: { ...line, s: 2 } });
   g.stream(drawer, { type: 'draw', op: { ...line, s: 2 } });
   assert.equal(g.view(other).canvas.length, 3);
-  assert.deepEqual(g.stream(drawer, { type: 'undo' }), { kind: 'undo' });
+  assert.deepEqual(g.stream(drawer, { type: 'undo' }), { kind: 'undo', rev: rev + 4 });
   assert.equal(g.view(other).canvas.length, 1, 'undo removes the whole last stroke');
   g.stream(drawer, { type: 'clear' });
   assert.equal(g.view(other).canvas.length, 0);
@@ -157,4 +158,18 @@ test('host can skip the choosing phase and the turn', () => {
   assert.equal(g.phase, 'turnEnd');
   assert.equal(g.view('p1').turnResult!.reason, 'skipped');
   assert.ok(g.handle('p1', { type: 'advance' }, at(0)));
+});
+
+test('a snapshot restores mid-turn, hints and all', () => {
+  const g = game(3, { drawTime: 90, hints: 2 });
+  const { drawer, word } = draw(g);
+  g.stream(drawer, { type: 'draw', op: line });
+  const copy = DoodleGame.restore(JSON.parse(JSON.stringify(g.snapshot())));
+  assert.deepEqual(copy.view('p1'), g.view('p1'));
+  assert.equal(copy.deadline(), 30_000, 'next hint is the next deadline');
+  const guesser = ['p0', 'p1', 'p2'].find((id) => id !== drawer)!;
+  copy.handle(guesser, { type: 'chat', text: word }, at(1000));
+  assert.ok(copy.view(guesser).players.find((p) => p.id === guesser)!.guessed);
+  copy.tick(30_000);
+  assert.match(copy.view(drawer).hint, /[^_ ]/, 'a letter is revealed after a restore');
 });

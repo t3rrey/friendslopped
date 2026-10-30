@@ -152,3 +152,25 @@ test('leaving mid-game kills the player and can end the game', () => {
   assert.equal(game.phase, 'gameOver');
   assert.equal(game.view('p1').winner, 'town');
 });
+
+/** What a client actually receives. */
+const wire = (v: unknown) => JSON.parse(JSON.stringify(v));
+
+test('a game survives a JSON snapshot round trip mid-play', () => {
+  const { game, byRole } = setup();
+  everyoneReady(game);
+  assert.equal(game.phase, 'night');
+  const [killer] = byRole('killer');
+  game.handle(killer!, { type: 'nightTarget', targetId: 'p5' }, host);
+  game.handle('p1', { type: 'chat', channel: 'town', text: 'hello' } as never, host);
+
+  const copy = MafiaGame.restore(JSON.parse(JSON.stringify(game.snapshot())));
+  for (const p of players(6)) assert.deepEqual(wire(copy.view(p.id)), wire(game.view(p.id)));
+
+  // The copy keeps playing identically: finish the night and read the dawn result.
+  for (const g of [game, copy]) {
+    for (const p of players(6)) g.handle(p.id, { type: 'ready' }, host);
+    g.tick(Number.MAX_SAFE_INTEGER);
+  }
+  for (const p of players(6)) assert.deepEqual(wire(copy.view(p.id)), wire(game.view(p.id)));
+});

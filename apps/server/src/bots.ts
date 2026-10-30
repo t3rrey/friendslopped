@@ -2,17 +2,23 @@
 //   pnpm bots ABCD 5                      → 5 bots join lobby ABCD (any game)
 //   pnpm bots                             → bots host a Mafia lobby and play to the end
 //   GAME=tunedin MODE=teams pnpm bots     → same, for another game/mode
-//   GAME=doodle pnpm bots                 → bots scribble and guess random words
+//   GAME=frenchtoast pnpm bots            → French Toast (MODE=coop|teams)
+//   GAME=doodle pnpm bots                 → Doodle Channel: bots scribble and guess random words
+//   JOIN_DELAY_MS=3000 pnpm bots          → space the joins out, like people typing a code
+//   SERVER_URL=ws://a/ws,ws://b/ws pnpm bots → spread bots over several servers
 import { WebSocket } from 'ws';
 import type { LobbyState, ServerMessage } from '@friendslopped/shared';
 import { CANVAS_H, CANVAS_W, WORDS, type DoodleView } from '@friendslopped/doodle';
 import type { MafiaView } from '@friendslopped/mafia';
 import type { DialView } from '@friendslopped/tunedin';
+import { NOUNS, type ToastView } from '@friendslopped/frenchtoast';
 
 const [codeArg, countArg] = process.argv.slice(2);
 const GAME = process.env.GAME ?? 'mafia';
-const MODE = process.env.MODE ?? ({ mafia: 'speed', doodle: 'classic' } as Record<string, string>)[GAME] ?? 'party';
-const URL = process.env.SERVER_URL ?? 'ws://localhost:3001/ws';
+const MODE = process.env.MODE ?? ({ mafia: 'speed', frenchtoast: 'coop', doodle: 'classic' } as Record<string, string>)[GAME] ?? 'party';
+// Comma-separate several URLs to spread bots over multiple servers sharing one Redis.
+const URLS = (process.env.SERVER_URL ?? 'ws://localhost:3001/ws').split(',');
+const JOIN_DELAY_MS = Number(process.env.JOIN_DELAY_MS ?? 0);
 const count = Number(countArg ?? (codeArg ? 4 : 6));
 const NAMES = ['Bowser', 'Yoshi', 'Wario', 'Toad', 'Peach', 'Kirby', 'Fox', 'Falco', 'Ness', 'Samus', 'Link', 'Zelda'];
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -20,7 +26,7 @@ const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 let finished = 0;
 
 function bot(i: number, onLobby?: (code: string) => void) {
-  const ws = new WebSocket(URL);
+  const ws = new WebSocket(URLS[i % URLS.length]!);
   const send = (msg: object) => ws.send(JSON.stringify(msg));
   let acted = '';
   let lastPhase = '';
@@ -35,6 +41,11 @@ function bot(i: number, onLobby?: (code: string) => void) {
     if (msg.type !== 'lobby' || !msg.lobby) return;
     if (msg.lobby.gameId === 'doodle') {
       const done = playDoodle(i, msg.lobby as LobbyState<unknown, DoodleView>, send, onLobby, count);
+      if (done && i === 0 && onLobby) setTimeout(() => process.exit(0), 300);
+      return;
+    }
+    if (msg.lobby.gameId === 'frenchtoast') {
+      const done = playFrenchToast(i, msg.lobby as LobbyState<unknown, ToastView>, send, onLobby, count);
       if (done && i === 0 && onLobby) setTimeout(() => process.exit(0), 300);
       return;
     }
@@ -56,6 +67,12 @@ function bot(i: number, onLobby?: (code: string) => void) {
     }
     lastPhase = g.phase;
     const key = `${g.phase}${g.round}`;
+    if (g.phase === 'gameOver' && i === 0 && onLobby && acted !== key) {
+      acted = key;
+      console.log(`=== ${g.winner} win. Roles: ${g.players.map((p) => `${p.name}=${p.role}`).join(', ')}`);
+      if (++finished) setTimeout(() => process.exit(0), 300);
+      return;
+    }
     if (acted === key || !g.myAlive) return;
     const me = g.players.find((p) => p.id === g.meId)!;
     if ((g.phase === 'reveal' || g.phase === 'day') && !me.ready) {
@@ -72,23 +89,18 @@ function bot(i: number, onLobby?: (code: string) => void) {
       const options = [...g.players.filter((p) => p.alive && p.id !== g.meId).map((p) => p.id), 'skip'];
       setTimeout(() => send({ type: 'gameAction', action: { type: 'vote', targetId: pick(options) } }), 300 + Math.random() * 800);
     }
-    if (g.phase === 'gameOver' && i === 0 && onLobby) {
-      acted = key;
-      console.log(`=== ${g.winner} win. Roles: ${g.players.map((p) => `${p.name}=${p.role}`).join(', ')}`);
-      if (++finished) setTimeout(() => process.exit(0), 300);
-    }
   });
 }
 
 let joinCode: string | undefined;
 if (codeArg) {
-  for (let i = 0; i < count; i++) bot(i);
+  for (let i = 0; i < count; i++) setTimeout(() => bot(i), i * JOIN_DELAY_MS);
 } else {
   bot(0, (code) => {
     if (joinCode) return;
     joinCode = code;
     console.log(`Lobby ${code}`);
-    for (let i = 1; i < count; i++) bot(i);
+    for (let i = 1; i < count; i++) setTimeout(() => bot(i), i * JOIN_DELAY_MS);
   });
 }
 
@@ -139,6 +151,68 @@ function playTunedIn(
     dialActed.set(i, key);
     if (i === 0) console.log(`=== winners: ${g.winnerTeam !== null ? g.teams[g.winnerTeam]!.name : g.winnerIds.map((id) => g.players.find((p) => p.id === id)?.name).join(', ')}`);
     return true;
+  }
+  return false;
+}
+
+const toastActed = new Map<number, string>();
+const toastLogged = new Map<number, string>();
+const toastJudged = new Set<number>();
+const ALL_NOUNS = [...NOUNS.basic, ...NOUNS.advanced];
+const VERDICTS = ['closer', 'farther', 'farther', 'same'] as const;
+
+/** Bot Aliens judge at random; bot Earthlings shout random nouns. Returns true once the game is over. */
+function playFrenchToast(
+  i: number,
+  lobby: LobbyState<unknown, ToastView>,
+  send: (msg: object) => void,
+  host: ((code: string) => void) | undefined,
+  count: number,
+): boolean {
+  if (host && lobby.status === 'waiting') {
+    host(lobby.code);
+    if (lobby.players.length >= count && !lobby.startError) send({ type: 'startGame' });
+  }
+  const g = lobby.game;
+  if (!g) return false;
+  const act = (action: object, delay = 300 + Math.random() * 900) =>
+    setTimeout(() => send({ type: 'gameAction', action }), delay);
+  const key = `${g.wordIndex}-${g.phase}-${g.round}`;
+  if (i === 0 && toastLogged.get(i) !== key) {
+    toastLogged.set(i, key);
+    const hints = g.track.map((h) => h?.text ?? '·').join(' | ');
+    console.log(`--- word ${g.wordIndex} ${g.phase} r${g.round} closest="${g.closest.text}" [${hints}]`);
+    if (g.result) console.log(`    ${g.result.word}: ${g.result.note}`);
+  }
+  if (g.phase === 'gameOver') {
+    if (i === 0 && toastActed.get(i) !== key) {
+      toastActed.set(i, key);
+      console.log(`=== ${g.rank ?? (g.winnerTeam !== null ? `${g.teams[g.winnerTeam]!.name} wins` : 'Draw')} · ${g.history.map((h) => `${h.word}${h.solved ? '✓' : '✗'}`).join(' ')}`);
+    }
+    return true;
+  }
+  const alien = g.alienId === g.meId;
+  if (alien && g.phase === 'hint' && g.hand && toastActed.get(i) !== key) {
+    toastActed.set(i, key);
+    const free = g.track.map((h, s) => (h ? -1 : s)).filter((s) => s >= 0);
+    act({ type: 'placeHint', card: Math.floor(Math.random() * g.hand.length), slot: pick(free) });
+    act({ type: 'begin' }, 1600);
+  }
+  if (alien && g.phase === 'guess') {
+    for (const e of g.feed) {
+      if (e.kind !== 'guess' || e.verdict !== null || toastJudged.has(e.id)) continue;
+      toastJudged.add(e.id);
+      act({ type: 'judge', guessId: e.id, verdict: pick([...VERDICTS]) }, 600 + Math.random() * 1400);
+      if (Math.random() < 0.2) act({ type: 'emote', emote: pick(['close', 'cold', 'hmm', 'warm']) });
+    }
+  }
+  if (g.canGuess && g.myPending === 0 && toastActed.get(i) !== `${key}-${g.feed.length}`) {
+    toastActed.set(i, `${key}-${g.feed.length}`);
+    act({ type: 'guess', text: pick(ALL_NOUNS) }, 1200 + Math.random() * 2500);
+  }
+  if (g.phase === 'reveal' && toastActed.get(i) !== key) {
+    toastActed.set(i, key);
+    act({ type: 'ready' }, 1500);
   }
   return false;
 }

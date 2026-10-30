@@ -1,3 +1,4 @@
+import { decode, encode } from '@friendslopped/shared';
 import type {
   ChatKind,
   ChatLine,
@@ -29,10 +30,10 @@ export const BRUSH_SIZES = [4, 10, 18, 30, 44];
 const CHAT_MAX = 100;
 const WORD_MAX = 30;
 export const CUSTOM_WORDS_MAX = 1000;
-/** Numbers (x,y pairs) in one line op, and in a whole drawing. */
+/** Numbers (x,y pairs) in one line op, and in a whole drawing. The drawing is saved with the lobby, so keep it modest. */
 const OP_POINTS_MAX = 256;
-const CANVAS_POINTS_MAX = 80_000;
-const CANVAS_OPS_MAX = 4000;
+const CANVAS_POINTS_MAX = 40_000;
+const CANVAS_OPS_MAX = 2000;
 const CHAT_KEPT = 120;
 const CHAT_SHOWN = 60;
 
@@ -214,6 +215,7 @@ export class DoodleGame {
   private drawStartedAt = 0;
   private canvas: DrawOp[] = [];
   private canvasPoints = 0;
+  private canvasRev = 0;
   private chat: StoredLine[] = [];
   private chatSeq = 0;
   private turnResult: DoodleView['turnResult'] = null;
@@ -228,6 +230,23 @@ export class DoodleGame {
     this.seats = opts.players.map((p, i) => ({ id: p.id, name: p.name, seat: i, score: 0, guessed: false, turnPoints: null, gone: false }));
     this.order = this.seats.map((s) => s.id);
     this.nextTurn(opts.now);
+  }
+
+  /** Plain-JSON copy of the whole game, so a match can live outside one process. */
+  snapshot(): unknown {
+    return encode(this);
+  }
+
+  static restore(data: unknown): DoodleGame {
+    const game = Object.assign(Object.create(DoodleGame.prototype) as DoodleGame, decode(data));
+    game.random = Math.random;
+    return game;
+  }
+
+  /** When tick() next has something to do: a hint reveal or the end of the phase. */
+  deadline(): number | null {
+    if (this.phase === 'gameOver') return null;
+    return Math.min(this.phaseEndsAt, this.phase === 'draw' ? (this.hintTimes[0] ?? Infinity) : Infinity);
   }
 
   private seat(id: string) {
@@ -278,6 +297,7 @@ export class DoodleGame {
     this.hintTimes = [];
     this.canvas = [];
     this.canvasPoints = 0;
+    this.canvasRev++;
     this.turnResult = null;
     for (const s of this.seats) {
       s.guessed = false;
@@ -397,7 +417,7 @@ export class DoodleGame {
       if (!this.canvas.length) return null;
       this.canvas = [];
       this.canvasPoints = 0;
-      return { kind: 'clear' };
+      return { kind: 'clear', rev: ++this.canvasRev };
     }
     if (a.type === 'undo') {
       const last = this.canvas.at(-1);
@@ -406,7 +426,7 @@ export class DoodleGame {
         const op = this.canvas.pop()!;
         if (op.k === 'line') this.canvasPoints -= op.p.length;
       }
-      return { kind: 'undo' };
+      return { kind: 'undo', rev: ++this.canvasRev };
     }
     const op = cleanOp(a.op);
     if (!op || this.canvas.length >= CANVAS_OPS_MAX) return null;
@@ -414,7 +434,7 @@ export class DoodleGame {
     if (this.canvasPoints + points > CANVAS_POINTS_MAX) return null;
     this.canvas.push(op);
     this.canvasPoints += points;
-    return { kind: 'op', op };
+    return { kind: 'op', op, rev: ++this.canvasRev };
   }
 
   handle(playerId: string, action: DoodleAction, ctx: { now: number; isHost: boolean }): string | null {
@@ -514,6 +534,7 @@ export class DoodleGame {
       word: knowsWord && this.word ? this.word : null,
       hint: this.hint(),
       canvas: this.canvas,
+      canvasRev: this.canvasRev,
       players: this.seats.map((s) => ({
         id: s.id,
         name: s.name,

@@ -50,11 +50,14 @@ export const localBoard = (): BoardSource => new Board();
 
 /**
  * The game's drawing, kept in step with the server. Lobby snapshots carry the
- * full canvas and strokes stream in between them, all over one ordered socket,
- * so this listens synchronously instead of waiting for React to render.
+ * full canvas and strokes stream in between them. They can arrive in either
+ * order (snapshots are re-read from the store), so both carry the canvas
+ * revision and whichever is newer wins. This listens synchronously instead of
+ * waiting for React to render.
  */
 class LiveBoard extends Board {
   private lastCanvas: DrawOp[] | null = null;
+  private rev = -1;
   /** The turn whose drawing this player owns; their local copy runs ahead of the server's. */
   private ownTurn = '';
 
@@ -67,7 +70,11 @@ class LiveBoard extends Board {
   private sync() {
     const { lobby, me } = getState();
     const view = lobby?.gameId === 'doodle' ? (lobby.game as DoodleView | null) : null;
-    if (!view || view.canvas === this.lastCanvas) return;
+    if (!view) {
+      this.rev = -1; // the next game starts counting again
+      return;
+    }
+    if (view.canvas === this.lastCanvas) return;
     this.lastCanvas = view.canvas;
     const turn = `${view.round}:${view.drawerId}`;
     if (view.phase === 'draw' && view.drawerId === me?.id) {
@@ -75,11 +82,16 @@ class LiveBoard extends Board {
       this.ownTurn = turn;
     } else {
       this.ownTurn = '';
+      // Strokes newer than this snapshot already arrived.
+      if (view.canvasRev < this.rev) return;
     }
+    this.rev = view.canvasRev;
     this.reset(view.canvas);
   }
 
   private apply(e: DoodleEvent) {
+    if (e.rev <= this.rev) return;
+    this.rev = e.rev;
     if (e.kind === 'op') super.add(e.op);
     else if (e.kind === 'undo') super.undo();
     else if (e.kind === 'clear') super.clear();

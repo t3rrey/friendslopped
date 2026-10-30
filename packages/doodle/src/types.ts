@@ -40,8 +40,11 @@ export type DoodleAction =
   /** Host only: skip the rest of the current phase. */
   | { type: 'advance' };
 
-/** Relayed to everyone but the drawer as strokes happen, without a full lobby update. */
-export type DoodleEvent = { kind: 'op'; op: DrawOp } | { kind: 'undo' } | { kind: 'clear' };
+/**
+ * Relayed to everyone but the drawer as strokes happen, without a full lobby update.
+ * `rev` is the canvas revision after the change, so clients can drop events a snapshot already covers.
+ */
+export type DoodleEvent = ({ kind: 'op'; op: DrawOp } | { kind: 'undo' } | { kind: 'clear' }) & { rev: number };
 
 /**
  * chat: a guess or message everyone sees. secret: only the drawer and players who
@@ -83,6 +86,8 @@ export interface DoodleView {
   /** The word with unrevealed letters as `_`. Empty while the drawer is choosing. */
   hint: string;
   canvas: DrawOp[];
+  /** Bumped on every change to the canvas, across the whole game. */
+  canvasRev: number;
   players: DoodlePlayerView[];
   chat: ChatLine[];
   turnResult: { word: string; reason: TurnEndReason } | null;

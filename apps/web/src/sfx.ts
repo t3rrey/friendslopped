@@ -44,6 +44,15 @@ export const sfx = {
   death: () => seq([220, 185, 147, 110], 0.16, 'sawtooth', 0.05),
   buzz: () => seq([140, 120], 0.08, 'sawtooth', 0.05),
   fanfare: () => seq([523, 523, 523, 659, 784, 1047], 0.11, 'square', 0.05),
+  // French Toast
+  frenchToast: () => seq([784, 659, 784, 988, 1175], 0.07, 'square', 0.05),
+  closer: () => seq([660, 880, 1320], 0.05, 'triangle', 0.08),
+  farther: () => seq([392, 294], 0.07, 'square', 0.04),
+  same: () => seq([587, 587], 0.06, 'triangle', 0.07),
+  place: () => seq([220, 440], 0.04, 'square', 0.05),
+  warble: () => seq([700, 900, 650, 950], 0.035, 'sine', 0.07),
+  cracked: () => seq([523, 659, 784, 1047, 784, 1047, 1319], 0.08, 'square', 0.05),
+  soggy: () => seq([392, 370, 349, 330, 196], 0.14, 'triangle', 0.08),
   // Softer sine blips for the Wii-style Doodle Channel.
   hover: () => tone(1568, 0, 0.04, 'sine', 0.025),
   plink: () => seq([1319, 1760], 0.04, 'sine', 0.06),

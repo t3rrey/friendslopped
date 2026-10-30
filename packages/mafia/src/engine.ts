@@ -1,3 +1,4 @@
+import { decode, encode } from '@friendslopped/shared';
 import type {
   ChatChannel,
   ChatMessage,
@@ -163,6 +164,17 @@ export class MafiaGame {
     const k = opts.config.killers;
     this.addLog('system', `The village gathers. ${k} killer${k === 1 ? ' hides' : 's hide'} among you.`);
     this.enter('reveal', opts.now);
+  }
+
+  // ---- persistence ---------------------------------------------------------
+
+  /** Plain-JSON copy of the whole game, so a match can live outside one process. */
+  snapshot(): unknown {
+    return encode(this);
+  }
+
+  static restore(data: unknown): MafiaGame {
+    return Object.assign(Object.create(MafiaGame.prototype) as MafiaGame, decode(data));
   }
 
   // ---- queries -------------------------------------------------------------

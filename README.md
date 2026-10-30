@@ -8,10 +8,13 @@ pnpm dev          # web on http://localhost:5173, server on :3001
 pnpm bots         # bots host their own lobby and play a full game
 pnpm bots ABCD 5  # 5 bots join lobby ABCD (any game) so you can test alone
 GAME=tunedin MODE=teams pnpm bots   # bots play a full game of another game/mode
+GAME=frenchtoast pnpm bots          # French Toast bots (they judge and guess at random)
 GAME=doodle pnpm bots               # bots scribble and guess in Doodle Channel
 pnpm test         # rules engine tests
 pnpm build && pnpm start   # production: one server on :3001 serves the client too
 ```
+
+Lobbies live in memory by default. Set `REDIS_URL` and any number of servers can share them (`pnpm test` runs the hub tests against Redis too when `TEST_REDIS_URL` is set). That is how it runs on Vercel, where many function instances serve one lobby at once.
 
 Each browser tab is its own player (the session lives in `sessionStorage`), so you can test with several tabs. Refreshing the page puts you back in your lobby.
 
@@ -23,15 +26,21 @@ Each browser tab is its own player (the session lives in `sessionStorage`), so y
 | `packages/mafia` | Mafia rules engine: pure, deterministic and unit-tested |
 | `packages/tunedin` | Tuned In (a Wavelength-style game) rules engine and spectrum deck |
 | `packages/doodle` | Doodle Channel (a skribbl.io-style game) rules engine and word list |
-| `apps/server` | WebSocket server: sessions, lobbies, host controls, game registry (`src/games`) |
+| `packages/frenchtoast` | French Toast rules engine, noun decks and hint deck |
+| `apps/server` | WebSocket server: sessions, lobbies, host controls, game registry (`src/games`). The `Hub` keeps no state of its own; lobbies live in a `Store` (memory or Redis) and servers talk over a `Bus` |
 | `apps/web` | React client with a low-poly Three.js village rendered at low resolution |
+
+### Deploying to Vercel
+`vercel.json` serves the built client statically and runs the hub as one WebSocket function (`api/ws.js`, bundled from `apps/server/src/vercel.ts` at install time). It needs a Redis in `REDIS_URL` (or `KV_URL`, which the Upstash integration sets).
 
 ### Adding a game
 1. Write the rules as a package (see `packages/mafia`).
 2. Register a `GameDefinition` in `apps/server/src/games/index.ts`.
 3. Register the client UI (`Settings`, `Rules`, `Game`, optionally a `Lobby` and `theme`) in `apps/web/src/games.tsx`.
 
-High-frequency actions (like brush strokes) can skip the full lobby broadcast: implement `stream` on the `GameInstance` and the server relays the returned event to everyone else as a `gameEvent`.
+High-frequency actions (like brush strokes) can skip the full lobby broadcast: implement `stream` on the `GameInstance`. The hub saves the lobby quietly and relays the returned event to everyone else over the `Bus` as a `gameEvent`. Events can overtake lobby snapshots between instances, so include a revision clients can compare (see `canvasRev` in `packages/doodle`).
+
+Your engine needs `snapshot()` and a static `restore()` (see `packages/mafia`) so a match can be saved to the store between messages.
 
 Lobbies, hosting, invite codes, reconnects and the lobby browser then work for the new game as well.
 
@@ -50,6 +59,15 @@ Each round shows a card with two opposites, like *Cold ↔ Hot*. A target is hid
 
 - **Party** (3+ players): everyone else drags their own needle in secret. A bullseye scores 4, close scores 3 and nearby scores 2. The psychic earns the rounded average, so good clues pay off. Everyone is psychic once (or up to 3 times). The highest score wins.
 - **Teams** (4+ players): teams are dealt randomly. The psychic's team shares one needle, and anyone on the team can move it. The other team then calls whether the target is left or right of the needle, and a correct call steals 1 point (no steal after a bullseye). Teams take turns. The first team to reach the target score (default 10) at the end of a round wins, and ties play on.
+
+## French Toast rules
+Based on *French Toast* by Peter C. Hayward (Allplay). One player is the **Alien** and sees a secret noun. Aliens can only talk by comparing things to the first thing they saw on Earth: French Toast.
+
+- **Hints:** Each round the Alien draws 6 hint cards (like *Fragile* or *Smelly*), keeps 1 and places it on a six-space track from **IS NOT** to **IS**. Between rounds they may move earlier hints. There's one hint per space, so the track is full by round 6.
+- **Guessing:** The Alien shouts "French Toast!" to start the timer, and everyone else types guesses. For each guess the Alien repeats it (it's closer than the closest guess so far), repeats the closest guess (it isn't), or says "Same!". "French Toast" starts as the closest. The Alien can also react with emotes, tap a hint, or correct the closest guess to any earlier one. Each player can have 2 guesses waiting at once.
+- **Winning:** Typing the exact noun wins the word on the spot (case, articles and plurals don't matter). The Alien can also accept a near-miss with "That's the word!".
+- **Co-op** (2+ players): the crew wins or loses together. A word cracked in round 1 earns 6 toast points, down to 1 in round 6. The Alien role rotates each word.
+- **Teams** (4+ players): each team has an Alien, and both see the same word. Teams alternate rounds, and only the active team guesses. If the word survives round 6, the other team gets one guess to steal it. A miss means nobody scores.
 
 ## Doodle Channel rules
 A skribbl.io-style drawing game with a Wii Menu look (Mii avatars, channel-tile lobby, Wii bar with a clock).

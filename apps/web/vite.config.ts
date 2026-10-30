@@ -7,6 +7,6 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true,
-    proxy: { '/ws': { target: 'ws://localhost:3001', ws: true } },
+    proxy: { '/ws': { target: `ws://localhost:${process.env.SERVER_PORT ?? 3001}`, ws: true } },
   },
 });

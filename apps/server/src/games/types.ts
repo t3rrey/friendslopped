@@ -19,6 +19,10 @@ export interface GameInstance {
   view(playerId: string): unknown;
   playerLeft(playerId: string, now: number): void;
   isOver(): boolean;
+  /** When tick() next has something to do, or null when the game needs no timer. */
+  deadline(): number | null;
+  /** Plain JSON, so lobbies can live in a shared store instead of one process. */
+  snapshot(): unknown;
 }
 
 export interface GameDefinition<Config = unknown> {
@@ -28,4 +32,5 @@ export interface GameDefinition<Config = unknown> {
   /** Why the game can't start with this config/player count, or null. */
   startError(config: Config, playerCount: number, modeId: string): string | null;
   create(opts: { players: { id: string; name: string }[]; config: Config; modeId: string; now: number }): GameInstance;
+  restore(snapshot: unknown): GameInstance;
 }

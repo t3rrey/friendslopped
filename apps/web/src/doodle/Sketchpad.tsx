@@ -10,8 +10,11 @@ export interface Brush {
   size: number;
 }
 
-/** Points are sent in small batches so others watch the line grow without a message per mouse move. */
-const FLUSH_MS = 50;
+/**
+ * Points are sent in small batches so others watch the line grow without a message per mouse move.
+ * Each batch is a locked write to the shared store, so don't go much faster.
+ */
+const FLUSH_MS = 120;
 const BATCH_POINTS = 120;
 
 interface Stroke {

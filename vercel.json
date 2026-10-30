@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "pnpm install --frozen-lockfile && pnpm --filter @friendslopped/server bundle",
+  "buildCommand": "pnpm --filter @friendslopped/web build",
+  "outputDirectory": "apps/web/dist",
+  "rewrites": [
+    {
+      "source": "/ws",
+      "destination": "/api/ws"
+    }
+  ],
+  "functions": {
+    "api/ws.js": {
+      "maxDuration": 800
+    }
+  },
+  "regions": [
+    "syd1"
+  ]
+}

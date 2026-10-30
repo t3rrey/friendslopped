@@ -6,12 +6,35 @@ import {
   MODES,
   normalizeConfig,
   validateConfig,
-  type MafiaAction,
   type MafiaConfig,
 } from '@friendslopped/mafia';
+import * as frenchToast from '@friendslopped/frenchtoast';
 import * as doodle from '@friendslopped/doodle';
 import * as tunedIn from '@friendslopped/tunedin';
-import type { GameDefinition } from './types.ts';
+import type { GameDefinition, GameInstance } from './types.ts';
+
+interface Engine {
+  handle(playerId: string, action: any, ctx: { now: number; isHost: boolean }): string | null;
+  tick(now: number): boolean;
+  view(playerId: string): unknown;
+  playerLeft(playerId: string, now: number): void;
+  isOver(): boolean;
+  snapshot(): unknown;
+  phaseEndsAt: number;
+}
+
+/** Every engine exposes the same shape; this adapts one to the lobby-facing GameInstance. */
+function wrap(game: Engine): GameInstance {
+  return {
+    handle: (id, action, ctx) => game.handle(id, action, ctx),
+    tick: (now) => game.tick(now),
+    view: (id) => game.view(id),
+    playerLeft: (id, now) => game.playerLeft(id, now),
+    isOver: () => game.isOver(),
+    deadline: () => (game.isOver() ? null : game.phaseEndsAt),
+    snapshot: () => game.snapshot(),
+  };
+}
 
 const mafia: GameDefinition<MafiaConfig> = {
   info: {
@@ -25,16 +48,8 @@ const mafia: GameDefinition<MafiaConfig> = {
   defaultConfig: () => ({ ...DEFAULT_CONFIG }),
   normalizeConfig: (raw, prev) => normalizeConfig(raw, prev),
   startError: validateConfig,
-  create(opts) {
-    const game = new MafiaGame(opts);
-    return {
-      handle: (id, action, ctx) => game.handle(id, action as MafiaAction, ctx),
-      tick: (now) => game.tick(now),
-      view: (id) => game.view(id),
-      playerLeft: (id, now) => game.playerLeft(id, now),
-      isOver: () => game.isOver(),
-    };
-  },
+  create: (opts) => wrap(new MafiaGame(opts)),
+  restore: (data) => wrap(MafiaGame.restore(data)),
 };
 
 const tunedInGame: GameDefinition<tunedIn.DialConfig> = {
@@ -49,17 +64,30 @@ const tunedInGame: GameDefinition<tunedIn.DialConfig> = {
   defaultConfig: () => ({ ...tunedIn.DEFAULT_CONFIG }),
   normalizeConfig: (raw, prev) => tunedIn.normalizeConfig(raw, prev),
   startError: tunedIn.validateConfig,
-  create(opts) {
-    const game = new tunedIn.TunedInGame(opts);
-    return {
-      handle: (id, action, ctx) => game.handle(id, action as tunedIn.DialAction, ctx),
-      tick: (now) => game.tick(now),
-      view: (id) => game.view(id),
-      playerLeft: (id, now) => game.playerLeft(id, now),
-      isOver: () => game.isOver(),
-    };
-  },
+  create: (opts) => wrap(new tunedIn.TunedInGame(opts)),
+  restore: (data) => wrap(tunedIn.TunedInGame.restore(data)),
 };
+
+const frenchToastGame: GameDefinition<frenchToast.ToastConfig> = {
+  info: {
+    id: 'frenchtoast',
+    name: 'French Toast',
+    tagline: 'An Alien who only speaks by comparison. Is it closer than French Toast?',
+    minPlayers: frenchToast.MIN_PLAYERS.coop,
+    maxPlayers: frenchToast.MAX_PLAYERS,
+    modes: frenchToast.MODES.map(({ id, name, description }) => ({ id, name, description })),
+  },
+  defaultConfig: () => ({ ...frenchToast.DEFAULT_CONFIG }),
+  normalizeConfig: (raw, prev) => frenchToast.normalizeConfig(raw, prev),
+  startError: frenchToast.validateConfig,
+  create: (opts) => wrap(new frenchToast.FrenchToastGame(opts)),
+  restore: (data) => wrap(frenchToast.FrenchToastGame.restore(data)),
+};
+
+/** Doodle also streams brush strokes, and reveals hints between phase changes. */
+function wrapDoodle(game: doodle.DoodleGame): GameInstance {
+  return { ...wrap(game), stream: (id, action) => game.stream(id, action), deadline: () => game.deadline() };
+}
 
 const doodleGame: GameDefinition<doodle.DoodleConfig> = {
   info: {
@@ -73,22 +101,14 @@ const doodleGame: GameDefinition<doodle.DoodleConfig> = {
   defaultConfig: () => ({ ...doodle.DEFAULT_CONFIG }),
   normalizeConfig: (raw, prev) => doodle.normalizeConfig(raw, prev),
   startError: doodle.validateConfig,
-  create(opts) {
-    const game = new doodle.DoodleGame(opts);
-    return {
-      handle: (id, action, ctx) => game.handle(id, action as doodle.DoodleAction, ctx),
-      stream: (id, action) => game.stream(id, action),
-      tick: (now) => game.tick(now),
-      view: (id) => game.view(id),
-      playerLeft: (id, now) => game.playerLeft(id, now),
-      isOver: () => game.isOver(),
-    };
-  },
+  create: (opts) => wrapDoodle(new doodle.DoodleGame(opts)),
+  restore: (data) => wrapDoodle(doodle.DoodleGame.restore(data)),
 };
 
 // Register new games here; lobbies, browsing and hosting work for all of them.
 export const GAMES = new Map<string, GameDefinition<any>>([
   [mafia.info.id, mafia],
   [tunedInGame.info.id, tunedInGame],
+  [frenchToastGame.info.id, frenchToastGame],
   [doodleGame.info.id, doodleGame],
 ]);
