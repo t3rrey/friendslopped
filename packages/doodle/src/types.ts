@@ -30,7 +30,7 @@ export interface DoodleConfig {
   /** Comma- or newline-separated words added by the host. */
   customWords: string;
   customOnly: boolean;
-  /** Alternate chaos and normal rounds, starting with chaos. */
+  /** Give half the players a chaos challenge each round. */
   chaosRounds: boolean;
 }
 

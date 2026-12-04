@@ -8,10 +8,10 @@ export function ChaosBanner({ view }: { view: DoodleView }) {
   const memory = challenge.id === 'memory' && view.phase === 'draw' && view.drawerId === view.meId;
 
   return (
-    <section className="chaos-banner" aria-label={`Chaos round: ${challenge.name}`}>
+    <section className="chaos-banner" aria-label={`Chaos challenge: ${challenge.name}`}>
       <span className="chaos-icon" aria-hidden="true">{challenge.icon}</span>
       <div>
-        <small>Round {view.round} · Chaos round</small>
+        <small>Round {view.round} · {view.drawerId === view.meId ? 'Your chaos turn' : 'Chaos turn'}</small>
         <strong>{challenge.name}</strong>
         <p>{memory ? seconds > 0 ? `Remember your word! It disappears in ${seconds}s.` : 'Word hidden! Draw from memory.' : challenge.description}</p>
       </div>

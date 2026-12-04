@@ -64,6 +64,16 @@ export function DoodleSettings({ lobby, editable }: { lobby: LobbyState; editabl
     <div className="wii-settings">
       <Setting label="Rounds" value={config.rounds} min={1} max={10} editable={editable} onChange={(rounds) => update({ rounds })} />
       <Setting
+        label="Chaos mode"
+        hint="50% of players each round"
+        value={config.chaosRounds ? 1 : 0}
+        min={0}
+        max={1}
+        format={(v) => v ? 'On' : 'Off'}
+        editable={editable}
+        onChange={(value) => update({ chaosRounds: value === 1 })}
+      />
+      <Setting
         label="Draw time"
         value={config.drawTime}
         min={30}
@@ -114,10 +124,6 @@ export function DoodleSettings({ lobby, editable }: { lobby: LobbyState; editabl
         )}
       </label>
       <label className="toggle">
-        <input type="checkbox" disabled={!editable} checked={config.chaosRounds ?? false} onChange={(e) => update({ chaosRounds: e.target.checked })} />
-        <span>Chaos rounds <small>Alternate chaos and normal rounds, starting with chaos.</small></span>
-      </label>
-      <label className="toggle">
         <input type="checkbox" disabled={!editable} checked={config.customOnly} onChange={(e) => update({ customOnly: e.target.checked })} />
         <span>Use custom words only</span>
       </label>
@@ -153,7 +159,7 @@ export function DoodleRules({ lobby }: { lobby: LobbyState }) {
         </li>
         {config.chaosRounds && (
           <li>
-            <b>Chaos rounds.</b> Odd-numbered rounds give everyone the same challenge: black ink only, a giant brush with no fill, or a word that disappears after five seconds. Even-numbered rounds play normally.
+            <b>Chaos mode.</b> Half the players get a challenge each round: black ink only, a giant brush with no fill, or a word that disappears after five seconds. Selection rotates fairly. Odd-sized groups alternate rounding up and down.
           </li>
         )}
         <li>

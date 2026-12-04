@@ -33,28 +33,63 @@ test('config is clamped and custom-only needs enough words', () => {
 });
 
 function chaosGame(challenge: 0 | 1 | 2, config: Partial<DoodleConfig> = {}) {
+  let calls = 0;
   return new DoodleGame({
     players: players(2),
     config: { ...DEFAULT_CONFIG, chaosRounds: true, customWords: 'elephant', customOnly: true, wordChoices: 1, ...config },
-    modeId: 'classic', now: 0, random: () => (challenge + 0.1) / 3,
+    modeId: 'classic', now: 0, random: () => calls++ === 0 ? 0.99 : (challenge + 0.1) / 3,
   });
 }
 
-test('chaos is opt-in and alternates shared challenges with normal rounds', () => {
+test('chaos is opt-in and gives half the players a challenge every round', () => {
   assert.equal(game().view('p0').chaos, null);
   const g = chaosGame(0);
-  const challenges: (string | null)[] = [];
+  const selected: string[][] = [[], [], []];
   for (let turn = 0; turn < 6; turn++) {
-    const challenge = g.view('p0').chaos;
-    challenges.push(challenge?.id ?? null);
-    assert.deepEqual(g.view('p1').chaos, challenge, 'same challenge for all players');
+    const view = g.view('p0');
+    const challenge = view.chaos;
+    if (challenge) selected[view.round - 1]!.push(view.drawerId);
+    assert.deepEqual(g.view('p1').chaos, challenge, 'everyone sees the active drawer’s challenge');
     const restored = DoodleGame.restore(JSON.parse(JSON.stringify(g.snapshot())));
     assert.deepEqual(restored.view('p1').chaos, challenge, 'restoring does not reroll the challenge');
     g.handle('p0', { type: 'advance' }, host);
     g.handle('p0', { type: 'advance' }, host);
   }
-  assert.deepEqual(challenges, ['oneColour', 'oneColour', null, null, 'giantBrush', 'giantBrush']);
+  assert.deepEqual(selected.map((ids) => ids.length), [1, 1, 1]);
+  assert.notEqual(selected[0]![0], selected[1]![0], 'the second player gets the next challenge');
   assert.equal(g.phase, 'gameOver');
+});
+
+test('chaos selects an exact half for even groups and alternates rounding for odd groups', () => {
+  for (let n = 2; n <= 12; n++) {
+    const g = game(n, { rounds: 4, chaosRounds: true, customWords: 'elephant', customOnly: true, wordChoices: 1 });
+    const totals = new Map<string, number>();
+    const perRound = [0, 0, 0, 0];
+    for (let turn = 0; turn < n * 4; turn++) {
+      const view = g.view('p0');
+      if (view.chaos) {
+        perRound[view.round - 1]!++;
+        totals.set(view.drawerId, (totals.get(view.drawerId) ?? 0) + 1);
+      }
+      g.handle('p0', { type: 'advance' }, host);
+      g.handle('p0', { type: 'advance' }, host);
+    }
+    assert.deepEqual(perRound, [Math.ceil(n / 2), Math.floor(n / 2), Math.ceil(n / 2), Math.floor(n / 2)], `${n} players`);
+    assert.deepEqual(players(n).map((p) => totals.get(p.id) ?? 0), Array(n).fill(2), 'every player gets an equal share');
+  }
+});
+
+test('restoring mid-round preserves which future players have chaos', () => {
+  const g = game(6, { chaosRounds: true, customWords: 'elephant', customOnly: true, wordChoices: 1 });
+  const restored = DoodleGame.restore(JSON.parse(JSON.stringify(g.snapshot())));
+  for (let turn = 0; turn < 6; turn++) {
+    assert.deepEqual(restored.view('p0').chaos, g.view('p0').chaos);
+    assert.equal(restored.view('p0').drawerId, g.view('p0').drawerId);
+    for (const current of [g, restored]) {
+      current.handle('p0', { type: 'advance' }, host);
+      current.handle('p0', { type: 'advance' }, host);
+    }
+  }
 });
 
 test('one-colour chaos enforces black ink while preserving the eraser', () => {
@@ -102,12 +137,30 @@ test('memory chaos hides the word server-side after five seconds and survives re
 test('games saved before chaos restore as normal games', () => {
   const snapshot = JSON.parse(JSON.stringify(game().snapshot()));
   delete snapshot.config.chaosRounds;
-  for (const key of ['chaos', 'lastChaosId', 'memoryHidesAt', 'memoryHidden']) delete snapshot[key];
+  for (const key of ['chaos', 'lastChaosId', 'roundChaos', 'chaosCounts', 'memoryHidesAt', 'memoryHidden']) delete snapshot[key];
   const restored = DoodleGame.restore(snapshot);
   assert.equal(restored.config.chaosRounds, false);
   assert.equal(restored.view('p0').chaos, null);
   draw(restored);
   assert.ok(restored.view('p0').word);
+});
+
+test('chaos selection uses the remaining players after someone leaves', () => {
+  const g = game(4, { chaosRounds: true, customWords: 'elephant', customOnly: true, wordChoices: 1 });
+  g.playerLeft('p3', 0);
+  for (let turn = 0; turn < 3; turn++) {
+    g.handle('p0', { type: 'advance' }, host);
+    g.handle('p0', { type: 'advance' }, host);
+  }
+  let selected = 0;
+  for (let turn = 0; turn < 3; turn++) {
+    assert.equal(g.view('p0').round, 2);
+    if (g.view('p0').chaos) selected++;
+    assert.notEqual(g.view('p0').drawerId, 'p3');
+    g.handle('p0', { type: 'advance' }, host);
+    g.handle('p0', { type: 'advance' }, host);
+  }
+  assert.equal(selected, 1, 'round two rounds down half of three remaining players');
 });
 
 test('only the drawer sees the choices and the word; others get a mask', () => {

@@ -214,6 +214,8 @@ export class DoodleGame {
   private turnIdx = -1;
   private turnNo = 0;
   private chaos: ChaosChallenge | null = null;
+  private roundChaos = new Map<string, ChaosChallenge>();
+  private chaosCounts = new Map<string, number>();
   private lastChaosId: ChaosId | null = null;
   private memoryHidesAt: number | null = null;
   private memoryHidden = false;
@@ -259,6 +261,9 @@ export class DoodleGame {
     game.ratingReactionSeq ??= 0;
     game.config.chaosRounds ??= false;
     game.chaos ??= null;
+    // Keep an active legacy challenge without rerolling a drawing in progress.
+    game.roundChaos ??= new Map(game.chaos ? [[game.drawerId, game.chaos]] : []);
+    game.chaosCounts ??= new Map();
     game.lastChaosId ??= null;
     game.memoryHidesAt ??= null;
     game.memoryHidden ??= false;
@@ -317,20 +322,14 @@ export class DoodleGame {
       if (this.seat(this.order[this.turnIdx]!)?.gone === false) break;
     }
     this.turnNo++;
-    if (this.turnIdx === 0) {
-      this.chaos = null;
-      if (this.config.chaosRounds && this.round % 2 === 1) {
-        const options = CHAOS_CHALLENGES.filter((challenge) => challenge.id !== this.lastChaosId);
-        this.chaos = options[Math.floor(this.random() * options.length)]!;
-        this.lastChaosId = this.chaos.id;
-        this.say('system', `Chaos round: ${this.chaos.name}. ${this.chaos.description}`);
-      }
-    }
+    if (this.turnIdx === 0) this.planChaosRound();
+    this.drawerId = this.order[this.turnIdx]!;
+    this.chaos = this.roundChaos.get(this.drawerId) ?? null;
+    if (this.chaos) this.say('system', `${this.seat(this.drawerId)!.name}'s chaos challenge: ${this.chaos.name}. ${this.chaos.description}`);
     this.memoryHidesAt = null;
     this.memoryHidden = false;
     this.ratings.clear();
     this.ratingReactions.clear();
-    this.drawerId = this.order[this.turnIdx]!;
     this.word = '';
     this.revealed.clear();
     this.hintTimes = [];
@@ -345,6 +344,24 @@ export class DoodleGame {
     this.choices = this.pickWords(this.config.wordChoices);
     if (this.choices.length === 1) return this.startDrawing(this.choices[0]!, now);
     this.enter('choose', now);
+  }
+
+  private planChaosRound() {
+    this.roundChaos.clear();
+    if (!this.config.chaosRounds) return;
+    // Least-used players go first; shuffle ties so seat order gives no advantage.
+    const candidates = this.shuffle([...this.order]).sort((a, b) =>
+      (this.chaosCounts.get(a) ?? 0) - (this.chaosCounts.get(b) ?? 0),
+    );
+    // Odd-sized groups alternate rounding up/down, averaging exactly half over two rounds.
+    const count = Math.floor(candidates.length / 2) + (candidates.length % 2 && this.round % 2 === 1 ? 1 : 0);
+    for (const id of candidates.slice(0, count)) {
+      const options = CHAOS_CHALLENGES.filter((challenge) => challenge.id !== this.lastChaosId);
+      const challenge = options[Math.floor(this.random() * options.length)]!;
+      this.roundChaos.set(id, challenge);
+      this.chaosCounts.set(id, (this.chaosCounts.get(id) ?? 0) + 1);
+      this.lastChaosId = challenge.id;
+    }
   }
 
   private pickWords(n: number): string[] {
