@@ -11,6 +11,14 @@ export interface DrawingReaction {
 
 export const DRAWING_REACTION_MS = 3000;
 
+export type ChaosId = 'oneColour' | 'giantBrush' | 'memory';
+export interface ChaosChallenge {
+  id: ChaosId;
+  name: string;
+  description: string;
+  icon: string;
+}
+
 export interface DoodleConfig {
   rounds: number;
   /** Seconds the drawer gets each turn. */
@@ -22,6 +30,8 @@ export interface DoodleConfig {
   /** Comma- or newline-separated words added by the host. */
   customWords: string;
   customOnly: boolean;
+  /** Alternate chaos and normal rounds, starting with chaos. */
+  chaosRounds: boolean;
 }
 
 export interface DoodleMode {
@@ -95,6 +105,9 @@ export interface DoodleView {
   /** Identifies the drawing so delayed ratings cannot reach the next turn. */
   turnId: number;
   ratings: { likes: number; dislikes: number; mine: DrawingRating | null };
+  chaos: ChaosChallenge | null;
+  /** Server deadline for the Memory Test word to disappear; null in other challenges. */
+  wordHidesAt: number | null;
   /** Drawer only, while choosing. */
   choices: string[] | null;
   /** The word, for the drawer, players who guessed it, and everyone once the turn ends. */

@@ -457,6 +457,15 @@ body:has(.theme-wii) { background: #e4e7ea; }
 .pencil-icon { width: 22px; height: 22px; fill: #ffd34a; stroke: #7a5a10; stroke-width: 1.6; stroke-linejoin: round; }
 
 .doodle-stage { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.chaos-banner {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+  border: 2px solid #d7a630; border-radius: 20px; background: #fff6d8; color: #684607;
+}
+.chaos-icon { flex: 0 0 auto; font-size: 30px; }
+.chaos-banner small { display: block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; }
+.chaos-banner strong { display: block; font-size: 20px; }
+.chaos-banner p { margin: 2px 0 0; font-size: 14px; }
+.wii-settings .toggle small { display: block; color: var(--wii-sub); font-size: 12px; }
 .board-frame {
   position: relative; padding: 8px; border-radius: 24px;
   background: linear-gradient(180deg, #ffffff, #eef0f2);
@@ -547,7 +556,7 @@ body:has(.theme-wii) { background: #e4e7ea; }
   background: var(--swatch); border: 2px solid rgba(0, 0, 0, 0.14);
   transition: transform 120ms cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-.swatch:hover { transform: scale(1.2); }
+.swatch:hover:not(:disabled) { transform: scale(1.2); }
 .swatch-on { transform: scale(1.15); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--wii-blue); }
 .sizes, .tools { display: flex; align-items: center; gap: 6px; }
 .size, .tool {
@@ -558,7 +567,8 @@ body:has(.theme-wii) { background: #e4e7ea; }
 .size { border-radius: 50%; }
 .size span { display: block; border-radius: 50%; background: var(--wii-text); }
 .tool { border-radius: 14px; }
-.size:hover, .tool:hover { transform: translateY(-2px); border-color: var(--wii-blue); }
+.size:hover:not(:disabled), .tool:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--wii-blue); }
+.toolbar button:disabled { cursor: not-allowed; opacity: 0.3; }
 .size-on, .tool-on { border-color: var(--wii-blue); background: var(--wii-blue-soft); box-shadow: 0 0 0 3px rgba(52, 191, 237, 0.22); }
 .tool svg { width: 24px; height: 24px; fill: none; stroke: #5a5f66; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tool .icon-solid { fill: var(--wii-blue); stroke: none; }

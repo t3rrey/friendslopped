@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { cleanOp, DEFAULT_CONFIG, DoodleGame, normalizeConfig, normalizeWord, parseWords, validateConfig } from './engine.ts';
 import type { DoodleAction, DoodleConfig } from './types.ts';
 import { WORDS } from './words.ts';
+import { GIANT_BRUSH_SIZE, MEMORY_PEEK_MS } from './chaos.ts';
 
 const host = { now: 0, isHost: true };
 const at = (now: number) => ({ now, isHost: false });
@@ -27,6 +28,86 @@ test('config is clamped and custom-only needs enough words', () => {
   assert.equal(validateConfig({ ...c, customWords: 'cat, dog,\nbig fish' }, 3, 'classic'), null);
   assert.match(validateConfig(DEFAULT_CONFIG, 1, 'classic')!, /at least 2/);
   assert.deepEqual(parseWords('Cat, cat , ,ice  cream\nDOG'), ['Cat', 'ice cream', 'DOG']);
+  assert.equal(normalizeConfig({ chaosRounds: true }).chaosRounds, true);
+  assert.equal(normalizeConfig({ chaosRounds: 'true' }).chaosRounds, false);
+});
+
+function chaosGame(challenge: 0 | 1 | 2, config: Partial<DoodleConfig> = {}) {
+  return new DoodleGame({
+    players: players(2),
+    config: { ...DEFAULT_CONFIG, chaosRounds: true, customWords: 'elephant', customOnly: true, wordChoices: 1, ...config },
+    modeId: 'classic', now: 0, random: () => (challenge + 0.1) / 3,
+  });
+}
+
+test('chaos is opt-in and alternates shared challenges with normal rounds', () => {
+  assert.equal(game().view('p0').chaos, null);
+  const g = chaosGame(0);
+  const challenges: (string | null)[] = [];
+  for (let turn = 0; turn < 6; turn++) {
+    const challenge = g.view('p0').chaos;
+    challenges.push(challenge?.id ?? null);
+    assert.deepEqual(g.view('p1').chaos, challenge, 'same challenge for all players');
+    const restored = DoodleGame.restore(JSON.parse(JSON.stringify(g.snapshot())));
+    assert.deepEqual(restored.view('p1').chaos, challenge, 'restoring does not reroll the challenge');
+    g.handle('p0', { type: 'advance' }, host);
+    g.handle('p0', { type: 'advance' }, host);
+  }
+  assert.deepEqual(challenges, ['oneColour', 'oneColour', null, null, 'giantBrush', 'giantBrush']);
+  assert.equal(g.phase, 'gameOver');
+});
+
+test('one-colour chaos enforces black ink while preserving the eraser', () => {
+  const g = chaosGame(0);
+  assert.equal(g.view('p0').chaos?.id, 'oneColour');
+  g.stream('p0', { type: 'draw', op: { ...line, c: 3 } });
+  g.stream('p0', { type: 'draw', op: { ...line, c: 0, s: 2 } });
+  g.stream('p0', { type: 'draw', op: { k: 'fill', s: 3, c: 7, x: 20, y: 20 } });
+  assert.deepEqual(g.view('p1').canvas.map((op) => op.c), [13, 0, 13]);
+  g.stream('p0', { type: 'undo' });
+  assert.equal(g.view('p1').canvas.length, 2);
+  g.stream('p0', { type: 'clear' });
+  assert.equal(g.view('p1').canvas.length, 0);
+});
+
+test('giant-brush chaos enforces width for pen and eraser and blocks fill', () => {
+  const g = chaosGame(1);
+  assert.equal(g.view('p0').chaos?.id, 'giantBrush');
+  g.stream('p0', { type: 'draw', op: { ...line, c: 3, w: 1 } });
+  g.stream('p0', { type: 'draw', op: { ...line, c: 0, w: 64, s: 2 } });
+  assert.equal(g.stream('p0', { type: 'draw', op: { k: 'fill', s: 3, c: 7, x: 20, y: 20 } }), null);
+  assert.deepEqual(g.view('p1').canvas.map((op) => op.k === 'line' ? [op.c, op.w] : null), [[3, GIANT_BRUSH_SIZE], [0, GIANT_BRUSH_SIZE]]);
+});
+
+test('memory chaos hides the word server-side after five seconds and survives reconnects', () => {
+  const g = chaosGame(2, { hints: 0 });
+  assert.equal(g.view('p0').chaos?.id, 'memory');
+  assert.equal(g.view('p0').word, 'elephant');
+  assert.equal(g.view('p1').word, null);
+  assert.equal(g.deadline(), MEMORY_PEEK_MS);
+  assert.equal(g.tick(MEMORY_PEEK_MS - 1), false);
+  assert.equal(g.tick(MEMORY_PEEK_MS), true);
+  assert.equal(g.view('p0').word, null);
+  assert.equal(g.view('p0').choices, null);
+  assert.equal(g.view('p0').hint, '________');
+  const restored = DoodleGame.restore(JSON.parse(JSON.stringify(g.snapshot())));
+  assert.equal(restored.view('p0').word, null, 'a reconnect cannot reveal the word again');
+  assert.equal(restored.deadline(), restored.phaseEndsAt);
+  restored.handle('p1', { type: 'chat', text: 'elephant' }, at(6000));
+  assert.equal(restored.phase, 'turnEnd');
+  assert.equal(restored.view('p0').word, 'elephant', 'the answer returns at the reveal');
+  assert.ok(restored.view('p1').players.find((p) => p.id === 'p1')!.score > 0);
+});
+
+test('games saved before chaos restore as normal games', () => {
+  const snapshot = JSON.parse(JSON.stringify(game().snapshot()));
+  delete snapshot.config.chaosRounds;
+  for (const key of ['chaos', 'lastChaosId', 'memoryHidesAt', 'memoryHidden']) delete snapshot[key];
+  const restored = DoodleGame.restore(snapshot);
+  assert.equal(restored.config.chaosRounds, false);
+  assert.equal(restored.view('p0').chaos, null);
+  draw(restored);
+  assert.ok(restored.view('p0').word);
 });
 
 test('only the drawer sees the choices and the word; others get a mask', () => {

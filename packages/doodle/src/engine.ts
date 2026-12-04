@@ -11,9 +11,12 @@ import type {
   DrawOp,
   DrawingRating,
   DrawingReaction,
+  ChaosChallenge,
+  ChaosId,
   TurnEndReason,
 } from './types.ts';
 import { WORDS } from './words.ts';
+import { CHAOS_CHALLENGES, MEMORY_PEEK_MS, constrainChaosOp } from './chaos.ts';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 12;
@@ -65,6 +68,7 @@ export const DEFAULT_CONFIG: DoodleConfig = {
   hints: 2,
   customWords: '',
   customOnly: false,
+  chaosRounds: false,
 };
 
 export function getMode(id: string): DoodleMode {
@@ -122,6 +126,7 @@ export function normalizeConfig(raw: unknown, prev: DoodleConfig = DEFAULT_CONFI
     hints: num('hints', 0, 5),
     customWords: typeof src.customWords === 'string' ? src.customWords.slice(0, CUSTOM_WORDS_MAX) : prev.customWords,
     customOnly: typeof src.customOnly === 'boolean' ? src.customOnly : prev.customOnly,
+    chaosRounds: typeof src.chaosRounds === 'boolean' ? src.chaosRounds : (prev.chaosRounds ?? false),
   };
 }
 
@@ -208,6 +213,10 @@ export class DoodleGame {
   private order: string[];
   private turnIdx = -1;
   private turnNo = 0;
+  private chaos: ChaosChallenge | null = null;
+  private lastChaosId: ChaosId | null = null;
+  private memoryHidesAt: number | null = null;
+  private memoryHidden = false;
   private ratings = new Map<string, DrawingRating>();
   private ratingReactions = new Map<string, DrawingReaction>();
   private ratingReactionSeq = 0;
@@ -248,13 +257,22 @@ export class DoodleGame {
     game.ratings ??= new Map();
     game.ratingReactions ??= new Map();
     game.ratingReactionSeq ??= 0;
+    game.config.chaosRounds ??= false;
+    game.chaos ??= null;
+    game.lastChaosId ??= null;
+    game.memoryHidesAt ??= null;
+    game.memoryHidden ??= false;
     return game;
   }
 
   /** When tick() next has something to do: a hint reveal or the end of the phase. */
   deadline(): number | null {
     if (this.phase === 'gameOver') return null;
-    return Math.min(this.phaseEndsAt, this.phase === 'draw' ? (this.hintTimes[0] ?? Infinity) : Infinity);
+    return Math.min(
+      this.phaseEndsAt,
+      this.phase === 'draw' ? (this.hintTimes[0] ?? Infinity) : Infinity,
+      this.phase === 'draw' && !this.memoryHidden ? (this.memoryHidesAt ?? Infinity) : Infinity,
+    );
   }
 
   private seat(id: string) {
@@ -299,6 +317,17 @@ export class DoodleGame {
       if (this.seat(this.order[this.turnIdx]!)?.gone === false) break;
     }
     this.turnNo++;
+    if (this.turnIdx === 0) {
+      this.chaos = null;
+      if (this.config.chaosRounds && this.round % 2 === 1) {
+        const options = CHAOS_CHALLENGES.filter((challenge) => challenge.id !== this.lastChaosId);
+        this.chaos = options[Math.floor(this.random() * options.length)]!;
+        this.lastChaosId = this.chaos.id;
+        this.say('system', `Chaos round: ${this.chaos.name}. ${this.chaos.description}`);
+      }
+    }
+    this.memoryHidesAt = null;
+    this.memoryHidden = false;
     this.ratings.clear();
     this.ratingReactions.clear();
     this.drawerId = this.order[this.turnIdx]!;
@@ -341,6 +370,7 @@ export class DoodleGame {
     this.used.add(normalizeWord(word));
     this.choices = [];
     this.drawStartedAt = now;
+    this.memoryHidesAt = this.chaos?.id === 'memory' ? now + MEMORY_PEEK_MS : null;
     this.enter('draw', now);
 
     const letters = [...word].flatMap((ch, i) => (isLetter(ch) ? [i] : []));
@@ -362,6 +392,10 @@ export class DoodleGame {
   tick(now: number): boolean {
     if (this.phase === 'gameOver') return false;
     let changed = false;
+    if (this.phase === 'draw' && !this.memoryHidden && this.memoryHidesAt !== null && now >= this.memoryHidesAt) {
+      this.memoryHidden = true;
+      changed = true;
+    }
     while (this.phase === 'draw' && this.hintTimes.length && now >= this.hintTimes[0]!) {
       this.hintTimes.shift();
       const next = this.hintOrder.find((i) => !this.revealed.has(i));
@@ -438,7 +472,8 @@ export class DoodleGame {
       }
       return { kind: 'undo', rev: ++this.canvasRev };
     }
-    const op = cleanOp(a.op);
+    const cleaned = cleanOp(a.op);
+    const op = cleaned && constrainChaosOp(cleaned, this.chaos);
     if (!op || this.canvas.length >= CANVAS_OPS_MAX) return null;
     const points = op.k === 'line' ? op.p.length : 0;
     if (this.canvasPoints + points > CANVAS_POINTS_MAX) return null;
@@ -557,7 +592,7 @@ export class DoodleGame {
     const me = this.seat(playerId) ?? this.seats[0]!;
     const isDrawer = me.id === this.drawerId;
     const turnOver = this.phase === 'turnEnd' || this.phase === 'gameOver';
-    const knowsWord = turnOver || (this.phase === 'draw' && (isDrawer || me.guessed));
+    const knowsWord = turnOver || (this.phase === 'draw' && ((isDrawer && !this.memoryHidden) || me.guessed));
     const inSecret = isDrawer || me.guessed;
     const best = Math.max(...this.present().map((s) => s.score));
     return {
@@ -570,6 +605,8 @@ export class DoodleGame {
       meId: me.id,
       drawerId: this.drawerId,
       turnId: this.turnNo,
+      chaos: this.chaos,
+      wordHidesAt: this.memoryHidesAt,
       ratings: {
         likes: [...this.ratings.values()].filter((rating) => rating === 'like').length,
         dislikes: [...this.ratings.values()].filter((rating) => rating === 'dislike').length,

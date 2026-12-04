@@ -320,6 +320,29 @@ test('Doodle strokes reach players on other instances without a full lobby updat
   assert.equal(drawer.msgs.filter((m) => m.type === 'gameEvent').length, 0, 'only the drawer can draw');
 });
 
+test('Doodle chaos settings and enforced strokes are shared across server instances', async () => {
+  const { a, b } = cluster();
+  const host = await new Client(a, 'Host').join();
+  const guest = await new Client(b, 'Guest').join();
+  await lobbyOf(host, [guest], 'doodle', 'classic');
+  await host.send({ type: 'updateLobby', config: { chaosRounds: true, rounds: 2, customOnly: true, customWords: 'elephant', wordChoices: 1 } });
+  assert.equal((guest.lobby!.config as { chaosRounds: boolean }).chaosRounds, true);
+  await host.send({ type: 'startGame' });
+  const view = (client: Client) => client.lobby!.game as DoodleView;
+  const chaos = view(host).chaos!;
+  assert.ok(chaos);
+  assert.deepEqual(view(guest).chaos, chaos);
+  await host.send({ type: 'gameAction', action: { type: 'draw', op: { k: 'line', s: 1, c: 3, w: 1, p: [10, 10, 20, 20] } } });
+  await guest.send({ type: 'gameAction', action: { type: 'chat', text: 'hello' } });
+  const op = view(guest).canvas[0]!;
+  assert.equal(op.c, chaos.id === 'oneColour' ? 13 : 3);
+  assert.ok(op.k === 'line');
+  assert.equal(op.w, chaos.id === 'giantBrush' ? 44 : 1);
+  for (let step = 0; step < 4; step++) await host.send({ type: 'gameAction', action: { type: 'advance' } });
+  assert.equal(view(guest).round, 2);
+  assert.equal(view(guest).chaos, null);
+});
+
 test('Doodle ratings sync across instances, survive reconnects, and reset per drawing', async () => {
   const { a, b, c } = cluster();
   const host = await new Client(a, 'Host').join();

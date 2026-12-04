@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LobbyState } from '@friendslopped/shared';
-import { BRUSH_SIZES, PALETTE, type DoodlePlayerView, type DoodleView, type TurnEndReason } from '@friendslopped/doodle';
+import { BRUSH_SIZES, PALETTE, CHAOS_INK_COLOUR, GIANT_BRUSH_SIZE, type ChaosChallenge, type DoodlePlayerView, type DoodleView, type TurnEndReason } from '@friendslopped/doodle';
 import { gameAction, send, useNet, useSecondsUntil } from '../net.ts';
 import { sfx } from '../sfx.ts';
 import { Button } from '../ui.tsx';
@@ -11,6 +11,8 @@ import { Sketchpad, type Brush, type Tool } from './Sketchpad.tsx';
 import { BarButton } from './wii.tsx';
 import { DrawingReactions } from './DrawingReactions.tsx';
 import { PlayerReaction } from './PlayerReaction.tsx';
+import { ChaosBanner } from './ChaosBanner.tsx';
+import { chaosBrush } from './chaos.ts';
 
 const REASONS: Record<TurnEndReason, string> = {
   allGuessed: 'Everyone guessed it!',
@@ -36,7 +38,8 @@ export function DoodleGame({ lobby }: { lobby: LobbyState }) {
     colorOf: (id) => colors.get(id) ?? view.players.find((p) => p.id === id)?.seat ?? 0,
   };
   const drawing = view.phase === 'draw' && view.drawerId === view.meId;
-  const [brush, setBrush] = useState<Brush>({ tool: 'pen', color: 13, size: 10 });
+  const [selectedBrush, setBrush] = useState<Brush>({ tool: 'pen', color: 13, size: 10 });
+  const brush = chaosBrush(selectedBrush, view.chaos);
   const [leaving, setLeaving] = useState(false);
   useGuessChime(view);
 
@@ -73,11 +76,12 @@ export function DoodleGame({ lobby }: { lobby: LobbyState }) {
       <div className="doodle-body">
         <PlayerList {...ctx} />
         <main className="doodle-stage">
+          <ChaosBanner view={view} />
           <div className="board-frame">
             <Sketchpad source={liveBoard} brush={drawing ? brush : null} />
             <Overlay {...ctx} isHost={isHost} />
           </div>
-          {drawing ? <Toolbar brush={brush} setBrush={setBrush} /> : <p className="stage-caption">{caption(ctx)}</p>}
+          {drawing ? <Toolbar brush={brush} setBrush={setBrush} chaos={view.chaos} /> : <p className="stage-caption">{caption(ctx)}</p>}
           <DrawingReactions view={view} />
         </main>
         <Chat {...ctx} />
@@ -110,6 +114,9 @@ function WordHint({ view }: { view: DoodleView }) {
   const isDrawer = view.drawerId === view.meId;
   if (view.phase === 'choose') {
     return <div className="word-hint word-hint-wait">{isDrawer ? 'Pick a word!' : 'Waiting for a word…'}</div>;
+  }
+  if (view.phase === 'draw' && isDrawer && view.chaos?.id === 'memory' && !view.word) {
+    return <div className="word-hint word-hint-wait">Draw from memory!</div>;
   }
   const shown = view.word ?? view.hint;
   if (!shown) return <div className="word-hint" />;
@@ -282,13 +289,13 @@ function Podium({ view, colorOf, isHost }: Ctx & { isHost: boolean }) {
   );
 }
 
-function Toolbar({ brush, setBrush }: { brush: Brush; setBrush: (b: Brush) => void }) {
+function Toolbar({ brush, setBrush, chaos }: { brush: Brush; setBrush: (b: Brush) => void; chaos: ChaosChallenge | null }) {
   const pick = (patch: Partial<Brush>) => {
     sfx.pop();
     setBrush({ ...brush, ...patch });
   };
   const tool = (t: Tool, label: string, icon: ReactNode) => (
-    <button type="button" className={`tool ${brush.tool === t ? 'tool-on' : ''}`} aria-label={label} title={label} onClick={() => pick({ tool: t })}>
+    <button type="button" className={`tool ${brush.tool === t ? 'tool-on' : ''}`} aria-label={label} title={label} disabled={t === 'fill' && chaos?.id === 'giantBrush'} onClick={() => pick({ tool: t })}>
       {icon}
     </button>
   );
@@ -302,6 +309,7 @@ function Toolbar({ brush, setBrush }: { brush: Brush; setBrush: (b: Brush) => vo
             role="radio"
             aria-checked={brush.color === i}
             aria-label={hex}
+            disabled={chaos?.id === 'oneColour' && i !== CHAOS_INK_COLOUR}
             className={`swatch ${brush.color === i && brush.tool !== 'eraser' ? 'swatch-on' : ''}`}
             style={{ ['--swatch' as string]: hex }}
             onClick={() => pick({ color: i, tool: brush.tool === 'eraser' ? 'pen' : brush.tool })}
@@ -316,6 +324,7 @@ function Toolbar({ brush, setBrush }: { brush: Brush; setBrush: (b: Brush) => vo
             role="radio"
             aria-checked={brush.size === size}
             aria-label={`Size ${size}`}
+            disabled={chaos?.id === 'giantBrush' && size !== GIANT_BRUSH_SIZE}
             className={`size ${brush.size === size ? 'size-on' : ''}`}
             onClick={() => pick({ size, tool: brush.tool === 'fill' ? 'pen' : brush.tool })}
           >
