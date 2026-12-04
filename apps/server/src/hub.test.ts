@@ -338,6 +338,9 @@ test('Doodle ratings sync across instances, survive reconnects, and reset per dr
   assert.deepEqual(view(drawer).ratings, { likes: 1, dislikes: 1, mine: null });
   assert.deepEqual(view(first).ratings, { likes: 1, dislikes: 1, mine: 'like' });
   assert.deepEqual(view(second).ratings, { likes: 1, dislikes: 1, mine: 'dislike' });
+  const popup = view(drawer).players.find((p) => p.id === second.id)!.reaction;
+  assert.equal(popup?.rating, 'dislike');
+  assert.deepEqual(view(first).players.find((p) => p.id === second.id)!.reaction, popup);
   const reconnected = await new Client(a, first.name).join(first.token);
   assert.deepEqual(view(reconnected).ratings, { likes: 1, dislikes: 1, mine: 'like' });
   await reconnected.send({ type: 'gameAction', action: { type: 'rate', turnId, rating: 'dislike' } });
@@ -350,6 +353,7 @@ test('Doodle ratings sync across instances, survive reconnects, and reset per dr
   await host.send({ type: 'gameAction', action: { type: 'advance' } });
   assert.deepEqual(view(drawer).ratings, { likes: 0, dislikes: 0, mine: null });
   assert.notEqual(view(drawer).turnId, turnId);
+  assert.ok(view(drawer).players.every((p) => p.reaction === null));
 });
 
 test('a finished game goes on the leaderboard once, and leavers forfeit', async () => {

@@ -248,8 +248,35 @@ test('ratings survive JSON snapshots and older games restore with no ratings', (
   copy.handle('p1', { type: 'rate', turnId, rating: 'dislike' }, at(0));
   assert.deepEqual(copy.view('p1').ratings, { likes: 0, dislikes: 1, mine: 'dislike' });
   delete snapshot.ratings;
+  delete snapshot.ratingReactions;
+  delete snapshot.ratingReactionSeq;
   const legacy = DoodleGame.restore(snapshot);
   assert.deepEqual(legacy.view('p1').ratings, { likes: 0, dislikes: 0, mine: null });
+  assert.ok(legacy.view('p1').players.every((p) => p.reaction === null));
   legacy.handle('p1', { type: 'rate', turnId, rating: 'like' }, at(0));
   assert.equal(legacy.view('p0').ratings.likes, 1);
+});
+
+test('rating popups identify the voter, survive snapshots and only replay on a new rating', () => {
+  const g = game();
+  draw(g);
+  const turnId = g.view('p1').turnId;
+  const vote = { type: 'rate', turnId, rating: 'dislike' } as const;
+  g.handle('p1', vote, at(100));
+  const reaction = g.view('p0').players.find((p) => p.id === 'p1')!.reaction;
+  assert.deepEqual(reaction, { id: 1, rating: 'dislike', at: 100 });
+  assert.equal(g.view('p0').players.find((p) => p.id === 'p0')!.reaction, null);
+  assert.deepEqual(g.view('p2').players.find((p) => p.id === 'p1')!.reaction, reaction);
+  g.handle('p1', vote, at(200));
+  assert.deepEqual(g.view('p0').players.find((p) => p.id === 'p1')!.reaction, reaction, 'duplicate vote does not restart popup');
+  const copy = DoodleGame.restore(JSON.parse(JSON.stringify(g.snapshot())));
+  assert.deepEqual(copy.view('p2').players.find((p) => p.id === 'p1')!.reaction, reaction);
+  copy.handle('p1', { ...vote, rating: 'like' }, at(250));
+  assert.deepEqual(copy.view('p0').players.find((p) => p.id === 'p1')!.reaction, { id: 2, rating: 'like', at: 250 });
+  copy.handle('p1', { ...vote, rating: null }, at(300));
+  assert.equal(copy.view('p0').players.find((p) => p.id === 'p1')!.reaction, null);
+  copy.handle('p2', vote, at(350));
+  copy.handle('p0', { type: 'advance' }, host);
+  copy.handle('p0', { type: 'advance' }, host);
+  assert.ok(copy.view('p0').players.every((p) => p.reaction === null), 'popups reset on the next drawing');
 });

@@ -10,6 +10,7 @@ import type {
   DoodleView,
   DrawOp,
   DrawingRating,
+  DrawingReaction,
   TurnEndReason,
 } from './types.ts';
 import { WORDS } from './words.ts';
@@ -208,6 +209,8 @@ export class DoodleGame {
   private turnIdx = -1;
   private turnNo = 0;
   private ratings = new Map<string, DrawingRating>();
+  private ratingReactions = new Map<string, DrawingReaction>();
+  private ratingReactionSeq = 0;
   private drawerId = '';
   private choices: string[] = [];
   private word = '';
@@ -243,6 +246,8 @@ export class DoodleGame {
     const game = Object.assign(Object.create(DoodleGame.prototype) as DoodleGame, decode(data));
     game.random = Math.random;
     game.ratings ??= new Map();
+    game.ratingReactions ??= new Map();
+    game.ratingReactionSeq ??= 0;
     return game;
   }
 
@@ -295,6 +300,7 @@ export class DoodleGame {
     }
     this.turnNo++;
     this.ratings.clear();
+    this.ratingReactions.clear();
     this.drawerId = this.order[this.turnIdx]!;
     this.word = '';
     this.revealed.clear();
@@ -473,8 +479,14 @@ export class DoodleGame {
         if ((this.phase !== 'draw' && this.phase !== 'turnEnd') || !this.word) return null;
         if (me.id === this.drawerId) return 'You cannot rate your own drawing.';
         if (action.rating !== null && action.rating !== 'like' && action.rating !== 'dislike') return 'Pick like or dislike.';
-        if (action.rating === null) this.ratings.delete(me.id);
-        else this.ratings.set(me.id, action.rating);
+        if (this.ratings.get(me.id) === action.rating) return null;
+        if (action.rating === null) {
+          this.ratings.delete(me.id);
+          this.ratingReactions.delete(me.id);
+        } else {
+          this.ratings.set(me.id, action.rating);
+          this.ratingReactions.set(me.id, { id: ++this.ratingReactionSeq, rating: action.rating, at: ctx.now });
+        }
         return null;
 
       default:
@@ -576,6 +588,7 @@ export class DoodleGame {
         guessed: s.guessed,
         turnPoints: turnOver ? s.turnPoints : null,
         gone: s.gone,
+        reaction: s.gone ? null : this.ratingReactions.get(s.id) ?? null,
       })),
       chat: this.chat
         .filter((l) => {

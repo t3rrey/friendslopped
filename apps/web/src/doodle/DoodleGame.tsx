@@ -10,6 +10,7 @@ import { Mii } from './Mii.tsx';
 import { Sketchpad, type Brush, type Tool } from './Sketchpad.tsx';
 import { BarButton } from './wii.tsx';
 import { DrawingReactions } from './DrawingReactions.tsx';
+import { PlayerReaction } from './PlayerReaction.tsx';
 
 const REASONS: Record<TurnEndReason, string> = {
   allGuessed: 'Everyone guessed it!',
@@ -174,6 +175,9 @@ function PlayerList({ view, colorOf }: Ctx) {
               </small>
             </span>
             {p.id === view.drawerId && view.phase !== 'gameOver' && <PencilIcon />}
+            {p.reaction && view.phase !== 'gameOver' && (
+              <PlayerReaction key={p.reaction.id} reaction={p.reaction} name={p.name} />
+            )}
           </li>
         ))}
       </ol>

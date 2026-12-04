@@ -26,6 +26,31 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType = '
 const seq = (notes: number[], step: number, type?: OscillatorType, gain?: number) =>
   notes.forEach((f, i) => tone(f, i * step, step * 1.6, type, gain));
 
+/** Short, vowel-like crowd voices: rising for a cheer, falling for a boo. */
+function crowdVoice(from: number, to: number) {
+  if (muted) return;
+  const a = audio();
+  for (const detune of [-18, 0, 18]) {
+    const t = a.currentTime;
+    const voice = a.createOscillator();
+    const vowel = a.createBiquadFilter();
+    const gain = a.createGain();
+    voice.type = 'sawtooth';
+    voice.detune.value = detune;
+    voice.frequency.setValueAtTime(from, t);
+    voice.frequency.exponentialRampToValueAtTime(to, t + 0.45);
+    vowel.type = 'bandpass';
+    vowel.frequency.value = 550;
+    vowel.Q.value = 2;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.035, t + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+    voice.connect(vowel).connect(gain).connect(a.destination);
+    voice.start(t);
+    voice.stop(t + 0.62);
+  }
+}
+
 export const sfx = {
   get muted() {
     return muted;
@@ -58,4 +83,6 @@ export const sfx = {
   plink: () => seq([1319, 1760], 0.04, 'sine', 0.06),
   chime: () => seq([784, 988, 1175, 1568], 0.07, 'sine', 0.09),
   pop: () => tone(660, 0, 0.08, 'sine', 0.06),
+  cheer: () => crowdVoice(180, 380),
+  boo: () => crowdVoice(160, 85),
 };

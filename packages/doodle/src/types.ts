@@ -3,6 +3,14 @@ export type DoodleModeId = 'classic' | 'blitz';
 export type TurnEndReason = 'allGuessed' | 'timeUp' | 'drawerLeft' | 'skipped';
 export type DrawingRating = 'like' | 'dislike';
 
+export interface DrawingReaction {
+  id: number;
+  rating: DrawingRating;
+  at: number;
+}
+
+export const DRAWING_REACTION_MS = 3000;
+
 export interface DoodleConfig {
   rounds: number;
   /** Seconds the drawer gets each turn. */
@@ -71,6 +79,8 @@ export interface DoodlePlayerView {
   /** Points earned this turn, shown once the turn ends. */
   turnPoints: number | null;
   gone: boolean;
+  /** Most recent rating reaction; clients only show it briefly after `at`. */
+  reaction: DrawingReaction | null;
 }
 
 export interface DoodleView {

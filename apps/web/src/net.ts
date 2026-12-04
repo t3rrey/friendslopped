@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import type { ClientMessage, GameInfo, LeaderboardData, LobbyState, LobbySummary, ServerMessage } from '@friendslopped/shared';
 import type { ToastView } from '@friendslopped/frenchtoast';
+import type { DoodleView } from '@friendslopped/doodle';
 import { sfx } from './sfx.ts';
 import { toastCues } from './frenchtoast/cues.ts';
+import { drawingRatingCue } from './doodle/cues.ts';
 
 export interface NetState {
   status: 'idle' | 'connecting' | 'open' | 'reconnecting';
@@ -133,7 +135,7 @@ function receive(msg: ServerMessage) {
       set({ lobbies: msg.lobbies });
       return;
     case 'lobby':
-      playCues(state.lobby, msg.lobby);
+      playCues(state.lobby, msg.lobby, msg.serverNow);
       set({ lobby: msg.lobby, clockOffset: msg.serverNow - Date.now() });
       return;
     case 'error':
@@ -159,11 +161,17 @@ interface CueView {
   announcement?: { kind: string }[];
 }
 
-function playCues(prev: LobbyState | null, next: LobbyState | null) {
+function playCues(prev: LobbyState | null, next: LobbyState | null, now: number) {
   const a = prev?.game as CueView | null | undefined;
   const b = next?.game as CueView | null | undefined;
   if (prev && next && next.players.length > prev.players.length) sfx.join();
   if (next?.gameId === 'frenchtoast' && b) return toastCues(a as ToastView | null | undefined, b as ToastView);
+  if (next?.gameId === 'doodle' && b) {
+    const previous = prev?.gameId === 'doodle' && prev.code === next.code ? prev.game as DoodleView | null : null;
+    const cue = drawingRatingCue(previous, b as DoodleView, now);
+    if (cue === 'like') sfx.cheer();
+    else if (cue === 'dislike') sfx.boo();
+  }
   if (!b?.phase || a?.phase === b.phase) return;
   if (b.phase === 'night') sfx.night();
   else if (b.phase === 'gameOver') sfx.fanfare();
