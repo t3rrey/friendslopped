@@ -9,6 +9,7 @@ import { LeaveDialog } from './DoodleLobby.tsx';
 import { Mii } from './Mii.tsx';
 import { Sketchpad, type Brush, type Tool } from './Sketchpad.tsx';
 import { BarButton } from './wii.tsx';
+import { DrawingReactions } from './DrawingReactions.tsx';
 
 const REASONS: Record<TurnEndReason, string> = {
   allGuessed: 'Everyone guessed it!',
@@ -76,6 +77,7 @@ export function DoodleGame({ lobby }: { lobby: LobbyState }) {
             <Overlay {...ctx} isHost={isHost} />
           </div>
           {drawing ? <Toolbar brush={brush} setBrush={setBrush} /> : <p className="stage-caption">{caption(ctx)}</p>}
+          <DrawingReactions view={view} />
         </main>
         <Chat {...ctx} />
       </div>

@@ -85,5 +85,7 @@ A skribbl.io-style drawing game with a Wii Menu look (Mii avatars, channel-tile 
 - Each round, everyone takes one turn drawing. The drawer picks one of a few words (host sets 1–5) and draws it with a pen, bucket fill, eraser, undo and clear.
 - Everyone else types guesses in the chat. Correct guesses are hidden, and a guess one letter off gets a private "close!" hint. Players who already guessed can chat with the drawer privately.
 - Guessers score 50–500 depending on how fast they guess. The drawer scores the average of what the guessers earned. Letters are revealed as hints while the clock runs.
+- Choose from over 900 built-in drawing prompts, including animals, food, places, objects and activities.
+- Like or dislike another player's drawing during the turn or reveal. Everyone sees the totals; click your selected rating again to remove it, or choose the other one to switch. Ratings reset for each drawing and do not affect scores.
 - **Classic**: the turn ends when everyone has guessed or time runs out. **Blitz**: the first correct guess drops the clock to 15 seconds.
 - The host can set rounds, draw time, word choices, hints, and add custom words (optionally custom words only). Highest score after the last round wins.

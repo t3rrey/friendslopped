@@ -1,6 +1,7 @@
 export type DoodlePhase = 'choose' | 'draw' | 'turnEnd' | 'gameOver';
 export type DoodleModeId = 'classic' | 'blitz';
 export type TurnEndReason = 'allGuessed' | 'timeUp' | 'drawerLeft' | 'skipped';
+export type DrawingRating = 'like' | 'dislike';
 
 export interface DoodleConfig {
   rounds: number;
@@ -37,6 +38,8 @@ export type DoodleAction =
   | { type: 'undo' }
   | { type: 'clear' }
   | { type: 'chat'; text: string }
+  /** One rating per guesser for this turn; null removes their rating. */
+  | { type: 'rate'; turnId: number; rating: DrawingRating | null }
   /** Host only: skip the rest of the current phase. */
   | { type: 'advance' };
 
@@ -79,6 +82,9 @@ export interface DoodleView {
   phaseEndsAt: number;
   meId: string;
   drawerId: string;
+  /** Identifies the drawing so delayed ratings cannot reach the next turn. */
+  turnId: number;
+  ratings: { likes: number; dislikes: number; mine: DrawingRating | null };
   /** Drawer only, while choosing. */
   choices: string[] | null;
   /** The word, for the drawer, players who guessed it, and everyone once the turn ends. */

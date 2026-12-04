@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanOp, DEFAULT_CONFIG, DoodleGame, normalizeConfig, parseWords, validateConfig } from './engine.ts';
-import type { DoodleConfig } from './types.ts';
+import { cleanOp, DEFAULT_CONFIG, DoodleGame, normalizeConfig, normalizeWord, parseWords, validateConfig } from './engine.ts';
+import type { DoodleAction, DoodleConfig } from './types.ts';
+import { WORDS } from './words.ts';
 
 const host = { now: 0, isHost: true };
 const at = (now: number) => ({ now, isHost: false });
@@ -183,4 +184,72 @@ test('outcome: placed by score, leavers last', () => {
     g.outcome()!.entries.map((e) => [e.id, e.place, e.won, e.left, e.score]),
     [['p0', 1, true, false, 0], ['p1', 2, false, true, 0], ['p2', 2, false, true, 0]],
   );
+});
+
+test('expanded word pool contains distinct, usable prompts', () => {
+  assert.ok(WORDS.length >= 900);
+  assert.equal(new Set(WORDS.map(normalizeWord)).size, WORDS.length, 'no equivalent prompts');
+  assert.deepEqual(parseWords(WORDS.join(',')), WORDS, 'all prompts satisfy custom-word limits');
+});
+
+test('drawing ratings are shared, replaceable and removable without changing scores', () => {
+  const g = game();
+  draw(g);
+  const turnId = g.view('p1').turnId;
+  assert.equal(g.handle('p1', { type: 'rate', turnId, rating: 'like' }, at(100)), null);
+  g.handle('p1', { type: 'rate', turnId, rating: 'like' }, at(100));
+  g.handle('p2', { type: 'rate', turnId, rating: 'dislike' }, at(100));
+  assert.deepEqual(g.view('p0').ratings, { likes: 1, dislikes: 1, mine: null });
+  assert.deepEqual(g.view('p1').ratings, { likes: 1, dislikes: 1, mine: 'like' });
+  g.handle('p1', { type: 'rate', turnId, rating: 'dislike' }, at(100));
+  assert.deepEqual(g.view('p2').ratings, { likes: 0, dislikes: 2, mine: 'dislike' });
+  g.handle('p2', { type: 'rate', turnId, rating: null }, at(100));
+  assert.deepEqual(g.view('p2').ratings, { likes: 0, dislikes: 1, mine: null });
+  assert.ok(g.view('p0').players.every((p) => p.score === 0));
+});
+
+test('ratings reject self-votes, non-players, leavers, invalid values and stale turns', () => {
+  const g = game(4);
+  const turnId = g.view('p1').turnId;
+  const vote = { type: 'rate', turnId, rating: 'like' } as const;
+  g.handle('p1', vote, at(0));
+  assert.equal(g.view('p0').ratings.likes, 0, 'cannot rate word selection');
+  draw(g);
+  assert.match(g.handle('p0', vote, at(0))!, /own drawing/);
+  assert.match(g.handle('stranger', vote, at(0))!, /not in this game/);
+  g.playerLeft('p3', 0);
+  assert.match(g.handle('p3', vote, at(0))!, /not in this game/);
+  assert.match(g.handle('p1', { ...vote, rating: 'bad' } as unknown as DoodleAction, at(0))!, /like or dislike/);
+  g.handle('p1', { ...vote, turnId: turnId - 1 }, at(0));
+  assert.deepEqual(g.view('p0').ratings, { likes: 0, dislikes: 0, mine: null });
+  g.handle('p0', { type: 'advance' }, host);
+  g.handle('p1', vote, at(0));
+  assert.equal(g.view('p0').ratings.likes, 1, 'can rate during the reveal');
+  g.handle('p0', { type: 'advance' }, host);
+  assert.deepEqual(g.view('p1').ratings, { likes: 0, dislikes: 0, mine: null });
+  draw(g);
+  g.handle('p2', vote, at(0));
+  assert.equal(g.view('p0').ratings.likes, 0, 'delayed vote cannot rate the next drawing');
+  g.playerLeft('p2', 0);
+  g.playerLeft('p1', 0);
+  assert.equal(g.phase, 'gameOver');
+  g.handle('p0', { ...vote, turnId: g.view('p0').turnId }, at(0));
+  assert.equal(g.view('p0').ratings.likes, 0, 'game-over ratings are read-only');
+});
+
+test('ratings survive JSON snapshots and older games restore with no ratings', () => {
+  const g = game();
+  draw(g);
+  const turnId = g.view('p1').turnId;
+  g.handle('p1', { type: 'rate', turnId, rating: 'like' }, at(0));
+  const snapshot = JSON.parse(JSON.stringify(g.snapshot()));
+  const copy = DoodleGame.restore(snapshot);
+  assert.deepEqual(copy.view('p1'), g.view('p1'));
+  copy.handle('p1', { type: 'rate', turnId, rating: 'dislike' }, at(0));
+  assert.deepEqual(copy.view('p1').ratings, { likes: 0, dislikes: 1, mine: 'dislike' });
+  delete snapshot.ratings;
+  const legacy = DoodleGame.restore(snapshot);
+  assert.deepEqual(legacy.view('p1').ratings, { likes: 0, dislikes: 0, mine: null });
+  legacy.handle('p1', { type: 'rate', turnId, rating: 'like' }, at(0));
+  assert.equal(legacy.view('p0').ratings.likes, 1);
 });

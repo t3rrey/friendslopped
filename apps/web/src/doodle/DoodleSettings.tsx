@@ -145,6 +145,9 @@ export function DoodleRules({ lobby }: { lobby: LobbyState }) {
           </li>
         )}
         <li>
+          <b>Rate drawings.</b> Like or dislike another player's drawing during their turn or the reveal. Click again to remove your rating. Ratings do not affect scores.
+        </li>
+        <li>
           <b>Win.</b> After {config.rounds} round{config.rounds === 1 ? '' : 's'}, the highest score takes the gold.
         </li>
       </ol>

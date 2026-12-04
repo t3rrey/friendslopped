@@ -9,6 +9,7 @@ import type {
   DoodlePhase,
   DoodleView,
   DrawOp,
+  DrawingRating,
   TurnEndReason,
 } from './types.ts';
 import { WORDS } from './words.ts';
@@ -206,6 +207,7 @@ export class DoodleGame {
   private order: string[];
   private turnIdx = -1;
   private turnNo = 0;
+  private ratings = new Map<string, DrawingRating>();
   private drawerId = '';
   private choices: string[] = [];
   private word = '';
@@ -240,6 +242,7 @@ export class DoodleGame {
   static restore(data: unknown): DoodleGame {
     const game = Object.assign(Object.create(DoodleGame.prototype) as DoodleGame, decode(data));
     game.random = Math.random;
+    game.ratings ??= new Map();
     return game;
   }
 
@@ -291,6 +294,7 @@ export class DoodleGame {
       if (this.seat(this.order[this.turnIdx]!)?.gone === false) break;
     }
     this.turnNo++;
+    this.ratings.clear();
     this.drawerId = this.order[this.turnIdx]!;
     this.word = '';
     this.revealed.clear();
@@ -464,6 +468,15 @@ export class DoodleGame {
       case 'chat':
         return this.chatOrGuess(me, action.text, ctx.now);
 
+      case 'rate':
+        if (action.turnId !== this.turnNo) return null;
+        if ((this.phase !== 'draw' && this.phase !== 'turnEnd') || !this.word) return null;
+        if (me.id === this.drawerId) return 'You cannot rate your own drawing.';
+        if (action.rating !== null && action.rating !== 'like' && action.rating !== 'dislike') return 'Pick like or dislike.';
+        if (action.rating === null) this.ratings.delete(me.id);
+        else this.ratings.set(me.id, action.rating);
+        return null;
+
       default:
         return 'Unknown action.';
     }
@@ -544,6 +557,12 @@ export class DoodleGame {
       phaseEndsAt: this.phaseEndsAt,
       meId: me.id,
       drawerId: this.drawerId,
+      turnId: this.turnNo,
+      ratings: {
+        likes: [...this.ratings.values()].filter((rating) => rating === 'like').length,
+        dislikes: [...this.ratings.values()].filter((rating) => rating === 'dislike').length,
+        mine: this.ratings.get(me.id) ?? null,
+      },
       choices: this.phase === 'choose' && isDrawer ? this.choices : null,
       word: knowsWord && this.word ? this.word : null,
       hint: this.hint(),

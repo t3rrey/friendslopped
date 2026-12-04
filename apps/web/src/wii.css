@@ -506,6 +506,20 @@ body:has(.theme-wii) { background: #e4e7ea; }
 
 .stage-caption { margin: 0; min-height: 1.4em; text-align: center; font-weight: 700; color: var(--wii-sub); }
 
+.drawing-reactions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 16px; color: var(--wii-sub); font-weight: 700; }
+.drawing-rating-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.drawing-rating {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 14px;
+  border: 2px solid var(--wii-line); border-radius: 999px; background: #fff; color: var(--wii-text); font: inherit;
+}
+.drawing-rating b { min-width: 1ch; font-variant-numeric: tabular-nums; }
+.drawing-rating:hover:not(:disabled), .drawing-rating:focus-visible { border-color: var(--wii-blue); }
+.drawing-rating:focus-visible { outline: 3px solid var(--wii-blue-deep); outline-offset: 3px; }
+.rating-like[aria-pressed="true"] { background: #e2f7e5; border-color: #338647; }
+.rating-dislike[aria-pressed="true"] { background: #fff0e9; border-color: #ba5b32; }
+.drawing-rating:disabled { cursor: default; opacity: 1; }
+.drawing-reactions .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
 .toolbar {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 18px;
   padding: 10px 14px; border-radius: 26px;

@@ -2,6 +2,7 @@ import { after, beforeEach, test } from 'node:test';
 import { Redis } from 'ioredis';
 import assert from 'node:assert/strict';
 import type { LobbyState, LobbySummary, ServerMessage } from '@friendslopped/shared';
+import type { DoodleView } from '@friendslopped/doodle';
 import { Hub, type Connection } from './hub.ts';
 import { createMemoryBackend } from './store/memory.ts';
 import { createRedisBackend } from './store/redis.ts';
@@ -317,6 +318,38 @@ test('Doodle strokes reach players on other instances without a full lobby updat
   assert.equal((watcher.lobby!.game as { canvas: unknown[] }).canvas.length, 1);
   await watcher.send({ type: 'gameAction', action: { type: 'draw', op } });
   assert.equal(drawer.msgs.filter((m) => m.type === 'gameEvent').length, 0, 'only the drawer can draw');
+});
+
+test('Doodle ratings sync across instances, survive reconnects, and reset per drawing', async () => {
+  const { a, b, c } = cluster();
+  const host = await new Client(a, 'Host').join();
+  const p2 = await new Client(b, 'P2').join();
+  const p3 = await new Client(c, 'P3').join();
+  const clients = [host, p2, p3];
+  const view = (client: Client) => client.lobby!.game as DoodleView;
+  await lobbyOf(host, [p2, p3], 'doodle', 'classic');
+  await host.send({ type: 'startGame' });
+  const drawer = clients.find((client) => client.id === view(host).drawerId)!;
+  const [first, second] = clients.filter((client) => client !== drawer) as [Client, Client];
+  await drawer.send({ type: 'gameAction', action: { type: 'choose', index: 0 } });
+  const turnId = view(host).turnId;
+  await first.send({ type: 'gameAction', action: { type: 'rate', turnId, rating: 'like' } });
+  await second.send({ type: 'gameAction', action: { type: 'rate', turnId, rating: 'dislike' } });
+  assert.deepEqual(view(drawer).ratings, { likes: 1, dislikes: 1, mine: null });
+  assert.deepEqual(view(first).ratings, { likes: 1, dislikes: 1, mine: 'like' });
+  assert.deepEqual(view(second).ratings, { likes: 1, dislikes: 1, mine: 'dislike' });
+  const reconnected = await new Client(a, first.name).join(first.token);
+  assert.deepEqual(view(reconnected).ratings, { likes: 1, dislikes: 1, mine: 'like' });
+  await reconnected.send({ type: 'gameAction', action: { type: 'rate', turnId, rating: 'dislike' } });
+  assert.deepEqual(view(drawer).ratings, { likes: 0, dislikes: 2, mine: null });
+  await second.send({ type: 'gameAction', action: { type: 'rate', turnId, rating: null } });
+  assert.equal(view(drawer).ratings.dislikes, 1);
+  await host.send({ type: 'gameAction', action: { type: 'advance' } });
+  assert.equal(view(drawer).phase, 'turnEnd');
+  assert.equal(view(drawer).ratings.dislikes, 1);
+  await host.send({ type: 'gameAction', action: { type: 'advance' } });
+  assert.deepEqual(view(drawer).ratings, { likes: 0, dislikes: 0, mine: null });
+  assert.notEqual(view(drawer).turnId, turnId);
 });
 
 test('a finished game goes on the leaderboard once, and leavers forfeit', async () => {
