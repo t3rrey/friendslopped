@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LobbyState } from '@friendslopped/shared';
-import { BRUSH_SIZES, PALETTE, CHAOS_INK_COLOUR, GIANT_BRUSH_SIZE, type ChaosChallenge, type DoodlePlayerView, type DoodleView, type TurnEndReason } from '@friendslopped/doodle';
+import { BRUSH_SIZES, PALETTE, CHAOS_INK_COLOUR, GIANT_BRUSH_SIZE, TINY_BRUSH_SIZE, type ChaosChallenge, type DoodlePlayerView, type DoodleView, type TurnEndReason } from '@friendslopped/doodle';
 import { gameAction, send, useNet, useSecondsUntil } from '../net.ts';
 import { sfx } from '../sfx.ts';
 import { Button } from '../ui.tsx';
@@ -290,12 +290,14 @@ function Podium({ view, colorOf, isHost }: Ctx & { isHost: boolean }) {
 }
 
 function Toolbar({ brush, setBrush, chaos }: { brush: Brush; setBrush: (b: Brush) => void; chaos: ChaosChallenge | null }) {
+  const lockedSize = chaos?.id === 'giantBrush' ? GIANT_BRUSH_SIZE : chaos?.id === 'tinyBrush' ? TINY_BRUSH_SIZE : null;
+  const noErasing = chaos?.id === 'noErasing';
   const pick = (patch: Partial<Brush>) => {
     sfx.pop();
     setBrush({ ...brush, ...patch });
   };
   const tool = (t: Tool, label: string, icon: ReactNode) => (
-    <button type="button" className={`tool ${brush.tool === t ? 'tool-on' : ''}`} aria-label={label} title={label} disabled={t === 'fill' && chaos?.id === 'giantBrush'} onClick={() => pick({ tool: t })}>
+    <button type="button" className={`tool ${brush.tool === t ? 'tool-on' : ''}`} aria-label={label} title={label} disabled={(t === 'fill' && lockedSize !== null) || (t === 'eraser' && noErasing)} onClick={() => pick({ tool: t })}>
       {icon}
     </button>
   );
@@ -309,7 +311,7 @@ function Toolbar({ brush, setBrush, chaos }: { brush: Brush; setBrush: (b: Brush
             role="radio"
             aria-checked={brush.color === i}
             aria-label={hex}
-            disabled={chaos?.id === 'oneColour' && i !== CHAOS_INK_COLOUR}
+            disabled={(chaos?.id === 'oneColour' && i !== CHAOS_INK_COLOUR) || (noErasing && i === 0)}
             className={`swatch ${brush.color === i && brush.tool !== 'eraser' ? 'swatch-on' : ''}`}
             style={{ ['--swatch' as string]: hex }}
             onClick={() => pick({ color: i, tool: brush.tool === 'eraser' ? 'pen' : brush.tool })}
@@ -324,7 +326,7 @@ function Toolbar({ brush, setBrush, chaos }: { brush: Brush; setBrush: (b: Brush
             role="radio"
             aria-checked={brush.size === size}
             aria-label={`Size ${size}`}
-            disabled={chaos?.id === 'giantBrush' && size !== GIANT_BRUSH_SIZE}
+            disabled={lockedSize !== null && size !== lockedSize}
             className={`size ${brush.size === size ? 'size-on' : ''}`}
             onClick={() => pick({ size, tool: brush.tool === 'fill' ? 'pen' : brush.tool })}
           >
@@ -350,7 +352,7 @@ function Toolbar({ brush, setBrush, chaos }: { brush: Brush; setBrush: (b: Brush
             <path d="M9 9l6 6M11 19h10" />
           </svg>,
         )}
-        <button type="button" className="tool" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" onClick={() => {
+        <button type="button" className="tool" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled={noErasing} onClick={() => {
             sfx.back();
             liveBoard.undo();
           }}>
@@ -359,7 +361,7 @@ function Toolbar({ brush, setBrush, chaos }: { brush: Brush; setBrush: (b: Brush
             <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
           </svg>
         </button>
-        <button type="button" className="tool" aria-label="Clear" title="Clear" onClick={() => {
+        <button type="button" className="tool" aria-label="Clear" title="Clear" disabled={noErasing} onClick={() => {
             sfx.back();
             liveBoard.clear();
           }}>

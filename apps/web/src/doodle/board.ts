@@ -101,13 +101,17 @@ class LiveBoard extends Board {
     super.add(op);
     gameAction({ type: 'draw', op });
   }
+  private canErase() {
+    const lobby = getState().lobby;
+    return lobby?.gameId !== 'doodle' || (lobby.game as DoodleView | null)?.chaos?.id !== 'noErasing';
+  }
   undo() {
-    if (!this.list.length) return;
+    if (!this.list.length || !this.canErase()) return;
     super.undo();
     gameAction({ type: 'undo' });
   }
   clear() {
-    if (!this.list.length) return;
+    if (!this.list.length || !this.canErase()) return;
     super.clear();
     gameAction({ type: 'clear' });
   }

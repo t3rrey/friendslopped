@@ -336,7 +336,7 @@ test('Doodle chaos settings and enforced strokes are shared across server instan
   const op = view(guest).canvas[0]!;
   assert.equal(op.c, chaos?.id === 'oneColour' ? 13 : 3);
   assert.ok(op.k === 'line');
-  assert.equal(op.w, chaos?.id === 'giantBrush' ? 44 : 1);
+  assert.equal(op.w, chaos?.id === 'giantBrush' ? 44 : chaos?.id === 'tinyBrush' ? 4 : 1);
   for (let step = 0; step < 2; step++) await host.send({ type: 'gameAction', action: { type: 'advance' } });
   assert.equal(Boolean(view(guest).chaos), !chaos, 'exactly one of the two players gets chaos');
   for (let step = 0; step < 2; step++) await host.send({ type: 'gameAction', action: { type: 'advance' } });

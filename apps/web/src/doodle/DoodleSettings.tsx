@@ -159,7 +159,7 @@ export function DoodleRules({ lobby }: { lobby: LobbyState }) {
         </li>
         {config.chaosRounds && (
           <li>
-            <b>Chaos mode.</b> Half the players get a challenge each round: black ink only, a giant brush with no fill, or a word that disappears after five seconds. Selection rotates fairly. Odd-sized groups alternate rounding up and down.
+            <b>Chaos mode.</b> Half the players get a challenge each round: One Colour, Giant Brush, Memory Test, Tiny Brush, No Erasing, or Speed Draw. Selection rotates fairly. Odd-sized groups alternate rounding up and down.
           </li>
         )}
         <li>

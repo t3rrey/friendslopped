@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cleanOp, DEFAULT_CONFIG, DoodleGame, normalizeConfig, normalizeWord, parseWords, validateConfig } from './engine.ts';
 import type { DoodleAction, DoodleConfig } from './types.ts';
 import { WORDS } from './words.ts';
-import { GIANT_BRUSH_SIZE, MEMORY_PEEK_MS } from './chaos.ts';
+import { CHAOS_CHALLENGES, GIANT_BRUSH_SIZE, MEMORY_PEEK_MS, TINY_BRUSH_SIZE } from './chaos.ts';
 
 const host = { now: 0, isHost: true };
 const at = (now: number) => ({ now, isHost: false });
@@ -32,12 +32,12 @@ test('config is clamped and custom-only needs enough words', () => {
   assert.equal(normalizeConfig({ chaosRounds: 'true' }).chaosRounds, false);
 });
 
-function chaosGame(challenge: 0 | 1 | 2, config: Partial<DoodleConfig> = {}) {
+function chaosGame(challenge: 0 | 1 | 2 | 3 | 4 | 5, config: Partial<DoodleConfig> = {}) {
   let calls = 0;
   return new DoodleGame({
     players: players(2),
     config: { ...DEFAULT_CONFIG, chaosRounds: true, customWords: 'elephant', customOnly: true, wordChoices: 1, ...config },
-    modeId: 'classic', now: 0, random: () => calls++ === 0 ? 0.99 : (challenge + 0.1) / 3,
+    modeId: 'classic', now: 0, random: () => calls++ === 0 ? 0.99 : (challenge + 0.1) / CHAOS_CHALLENGES.length,
   });
 }
 
@@ -132,6 +132,53 @@ test('memory chaos hides the word server-side after five seconds and survives re
   assert.equal(restored.phase, 'turnEnd');
   assert.equal(restored.view('p0').word, 'elephant', 'the answer returns at the reveal');
   assert.ok(restored.view('p1').players.find((p) => p.id === 'p1')!.score > 0);
+});
+
+test('tiny-brush chaos enforces the smallest width and blocks fill', () => {
+  const g = chaosGame(3);
+  assert.equal(g.view('p0').chaos?.id, 'tinyBrush');
+  g.stream('p0', { type: 'draw', op: { ...line, w: 44 } });
+  g.stream('p0', { type: 'draw', op: { ...line, c: 0, w: 44, s: 2 } });
+  assert.equal(g.stream('p0', { type: 'draw', op: { k: 'fill', s: 3, c: 7, x: 20, y: 20 } }), null);
+  assert.deepEqual(g.view('p1').canvas.map((op) => op.k === 'line' ? op.w : null), [TINY_BRUSH_SIZE, TINY_BRUSH_SIZE]);
+});
+
+test('no-erasing chaos blocks white ink, undo and clear on the server', () => {
+  const g = chaosGame(4);
+  assert.equal(g.view('p0').chaos?.id, 'noErasing');
+  g.stream('p0', { type: 'draw', op: { ...line, c: 0 } });
+  g.stream('p0', { type: 'draw', op: { k: 'fill', s: 2, c: 0, x: 20, y: 20 } });
+  const before = g.view('p1');
+  assert.deepEqual(before.canvas.map((op) => op.c), [13, 13]);
+  assert.equal(g.stream('p0', { type: 'undo' }), null);
+  assert.equal(g.stream('p0', { type: 'clear' }), null);
+  assert.deepEqual(g.view('p1').canvas, before.canvas);
+  assert.equal(g.view('p1').canvasRev, before.canvasRev);
+  const restored = DoodleGame.restore(JSON.parse(JSON.stringify(g.snapshot())));
+  assert.equal(restored.stream('p0', { type: 'undo' }), null);
+  g.handle('p0', { type: 'advance' }, host);
+  g.handle('p0', { type: 'advance' }, host);
+  assert.equal(g.view('p1').chaos, null);
+  g.stream('p1', { type: 'draw', op: line });
+  assert.equal(g.stream('p1', { type: 'clear' })?.kind, 'clear', 'normal turns restore clear');
+});
+
+test('speed-draw chaos halves the timer, hint intervals and scoring time scale', () => {
+  const g = chaosGame(5, { drawTime: 80, hints: 2 });
+  assert.equal(g.view('p0').chaos?.id, 'speedDraw');
+  assert.equal(g.view('p0').drawTime, 40);
+  assert.equal(g.phaseEndsAt, 40_000);
+  assert.equal(g.deadline(), 13_333);
+  g.handle('p1', { type: 'chat', text: 'elephant' }, at(20_000));
+  assert.equal(g.view('p1').players.find((p) => p.id === 'p1')!.score, 275, 'halfway through earns the halfway score');
+  assert.equal(g.config.drawTime, 80, 'lobby setting is unchanged');
+  g.handle('p0', { type: 'advance' }, { now: 21_000, isHost: true });
+  assert.equal(g.view('p1').drawTime, 80, 'normal turn gets the full time');
+  assert.equal(g.phaseEndsAt, 101_000);
+  const quick = chaosGame(5, { drawTime: 30, hints: 0 });
+  assert.equal(quick.phaseEndsAt, 15_000);
+  quick.tick(15_000);
+  assert.equal(quick.view('p0').turnResult?.reason, 'timeUp');
 });
 
 test('games saved before chaos restore as normal games', () => {

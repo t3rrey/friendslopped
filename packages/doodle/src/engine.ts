@@ -16,7 +16,7 @@ import type {
   TurnEndReason,
 } from './types.ts';
 import { WORDS } from './words.ts';
-import { CHAOS_CHALLENGES, MEMORY_PEEK_MS, constrainChaosOp } from './chaos.ts';
+import { CHAOS_CHALLENGES, MEMORY_PEEK_MS, chaosDrawTime, constrainChaosOp } from './chaos.ts';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 12;
@@ -305,7 +305,7 @@ export class DoodleGame {
 
   private enter(phase: DoodlePhase, now: number) {
     this.phase = phase;
-    const seconds = { choose: this.mode.chooseSeconds, draw: this.config.drawTime, turnEnd: this.mode.turnEndSeconds, gameOver: 0 }[phase];
+    const seconds = { choose: this.mode.chooseSeconds, draw: chaosDrawTime(this.config.drawTime, this.chaos), turnEnd: this.mode.turnEndSeconds, gameOver: 0 }[phase];
     this.phaseEndsAt = phase === 'gameOver' ? 0 : now + seconds * 1000;
   }
 
@@ -393,7 +393,7 @@ export class DoodleGame {
     const letters = [...word].flatMap((ch, i) => (isLetter(ch) ? [i] : []));
     this.hintOrder = this.shuffle(letters);
     const hints = Math.min(this.config.hints, Math.floor(letters.length / 2));
-    const ms = this.config.drawTime * 1000;
+    const ms = chaosDrawTime(this.config.drawTime, this.chaos) * 1000;
     this.hintTimes = Array.from({ length: hints }, (_, k) => now + Math.round((ms * (k + 1)) / (hints + 1)));
     this.say('system', `${this.seat(this.drawerId)!.name} is drawing now!`);
   }
@@ -453,7 +453,7 @@ export class DoodleGame {
 
   /** 500 for an instant guess, sliding down to 50 as the clock runs out. */
   private guessPoints(now: number) {
-    const left = 1 - (now - this.drawStartedAt) / (this.config.drawTime * 1000);
+    const left = 1 - (now - this.drawStartedAt) / (chaosDrawTime(this.config.drawTime, this.chaos) * 1000);
     return Math.round(50 + 450 * Math.min(1, Math.max(0, left)));
   }
 
@@ -473,6 +473,7 @@ export class DoodleGame {
     const a = action as DoodleAction;
     if (a.type !== 'draw' && a.type !== 'undo' && a.type !== 'clear') return undefined;
     if (this.phase !== 'draw' || playerId !== this.drawerId) return null;
+    if (this.chaos?.id === 'noErasing' && (a.type === 'undo' || a.type === 'clear')) return null;
 
     if (a.type === 'clear') {
       if (!this.canvas.length) return null;
@@ -614,7 +615,7 @@ export class DoodleGame {
     const best = Math.max(...this.present().map((s) => s.score));
     return {
       mode: this.mode,
-      drawTime: this.config.drawTime,
+      drawTime: chaosDrawTime(this.config.drawTime, this.chaos),
       phase: this.phase,
       round: this.round,
       totalRounds: this.config.rounds,

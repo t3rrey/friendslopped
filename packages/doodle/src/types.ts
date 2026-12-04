@@ -11,7 +11,7 @@ export interface DrawingReaction {
 
 export const DRAWING_REACTION_MS = 3000;
 
-export type ChaosId = 'oneColour' | 'giantBrush' | 'memory';
+export type ChaosId = 'oneColour' | 'giantBrush' | 'memory' | 'tinyBrush' | 'noErasing' | 'speedDraw';
 export interface ChaosChallenge {
   id: ChaosId;
   name: string;
