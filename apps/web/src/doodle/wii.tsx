@@ -1,5 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import type { LobbyPlayer } from '@friendslopped/shared';
+import { send } from '../net.ts';
 import { sfx } from '../sfx.ts';
+import { Button } from '../ui.tsx';
+import { Mii } from './Mii.tsx';
 
 function useNow() {
   const [now, setNow] = useState(() => new Date());
@@ -28,7 +32,7 @@ export function WiiClock() {
 }
 
 /** Round bar button: the Wii button on the left, the Message Board envelope on the right. */
-export function BarButton({ kind, label, onClick }: { kind: 'wii' | 'mail'; label: string; onClick: () => void }) {
+export function BarButton({ kind, label, onClick, sound = sfx.plink }: { kind: 'wii' | 'mail'; label: string; onClick: () => void; sound?: () => void }) {
   return (
     <button
       type="button"
@@ -37,7 +41,7 @@ export function BarButton({ kind, label, onClick }: { kind: 'wii' | 'mail'; labe
       title={label}
       onMouseEnter={sfx.hover}
       onClick={() => {
-        sfx.plink();
+        sound();
         onClick();
       }}
     >
@@ -86,6 +90,98 @@ export function WiiDialog({ title, children, actions, onClose }: { title?: strin
         <div className="wii-dialog-body">{children}</div>
         <div className="wii-dialog-actions">{actions}</div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The HOME Menu: dark glass over the whole screen, a title band with Close, two big
+ * buttons in the middle and everyone's "remote" along the bottom.
+ */
+export function HomeMenu({ players, inGame, onClose, onRules }: { players: LobbyPlayer[]; inGame: boolean; onClose: () => void; onRules: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const close = () => {
+    sfx.homeClose();
+    onClose();
+  };
+
+  return (
+    <div
+      className="home-menu"
+      role="dialog"
+      aria-modal
+      aria-label="HOME Menu"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        if (confirming) setConfirming(false);
+        else close();
+      }}
+    >
+      <header className="home-top">
+        <h2>HOME Menu</h2>
+        <button type="button" className="home-close" autoFocus onMouseEnter={sfx.hover} onClick={close}>
+          <span aria-hidden>✕</span> Close
+        </button>
+      </header>
+
+      <div className="home-middle">
+        {confirming ? (
+          <div className="home-confirm" role="alertdialog" aria-label="Return to the Wii Menu">
+            <p>{inGame ? 'Leave the game and return to the Wii Menu?' : 'Return to the Wii Menu?'}</p>
+            {inGame && <small>Leaving mid-game counts as a loss on the leaderboard.</small>}
+            <div className="home-confirm-actions">
+              <Button tone="a" sound="back" autoFocus onClick={() => setConfirming(false)}>
+                No
+              </Button>
+              <Button tone="a" sound="back" onClick={() => send({ type: 'leaveLobby' })}>
+                Yes
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="home-big"
+              onMouseEnter={sfx.hover}
+              onClick={() => {
+                sfx.plink();
+                setConfirming(true);
+              }}
+            >
+              Wii Menu
+            </button>
+            <button
+              type="button"
+              className="home-big"
+              onMouseEnter={sfx.hover}
+              onClick={() => {
+                sfx.plink();
+                onRules();
+              }}
+            >
+              How to Play
+            </button>
+          </>
+        )}
+      </div>
+
+      <footer className="home-bottom">
+        <ul className="home-remotes" aria-label="Players">
+          {players.map((p) => (
+            <li key={p.id} className={p.connected ? '' : 'home-remote-away'}>
+              <Mii seed={p.id} color={p.color} />
+              <span className="home-remote-name">{p.name}</span>
+              <span className="home-battery" role="img" aria-label={p.connected ? 'Connected' : 'Away'}>
+                {[0, 1, 2, 3].map((i) => (
+                  <i key={i} className={p.connected || i === 0 ? 'on' : ''} />
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </footer>
     </div>
   );
 }

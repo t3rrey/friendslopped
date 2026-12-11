@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { LobbyPlayer, LobbyState } from '@friendslopped/shared';
 import { MIN_PLAYERS, PALETTE } from '@friendslopped/doodle';
 import { inviteLink, send, toast, useNet } from '../net.ts';
@@ -8,7 +8,7 @@ import { localBoard } from './board.ts';
 import { DoodleRules, DoodleSettings } from './DoodleSettings.tsx';
 import { Mii } from './Mii.tsx';
 import { Sketchpad } from './Sketchpad.tsx';
-import { BarButton, WiiBar, WiiDialog } from './wii.tsx';
+import { BarButton, HomeMenu, WiiBar, WiiDialog } from './wii.tsx';
 
 /** Colours for the warm-up pad (palette indices). */
 const PAD_COLORS = [13, 2, 3, 5, 7, 9];
@@ -17,7 +17,7 @@ export function DoodleLobby({ lobby }: { lobby: LobbyState }) {
   const me = useNet((s) => s.me)!;
   const game = useNet((s) => s.games.find((g) => g.id === lobby.gameId));
   const isHost = lobby.hostId === me.id;
-  const [dialog, setDialog] = useState<'rules' | 'leave' | null>(null);
+  const [dialog, setDialog] = useState<'rules' | 'home' | null>(null);
   const slots = Array.from({ length: lobby.maxPlayers }, (_, i) => lobby.players[i] ?? null);
 
   return (
@@ -29,7 +29,7 @@ export function DoodleLobby({ lobby }: { lobby: LobbyState }) {
               p ? (
                 <PlayerChannel key={p.id} player={p} isMe={p.id === me.id} canKick={isHost && p.id !== me.id} />
               ) : (
-                <div key={`empty-${i}`} className="channel channel-empty" aria-hidden />
+                <EmptyChannel key={`empty-${i}`} slot={i} />
               ),
             )}
           </section>
@@ -75,24 +75,36 @@ export function DoodleLobby({ lobby }: { lobby: LobbyState }) {
             <span>Private lobby</span>
           </label>
 
-          {isHost ? (
-            <div className="start-box">
-              <Button tone="red" size="lg" sound="chime" className="wii-start" disabled={!!lobby.startError} onClick={() => send({ type: 'startGame' })}>
-                Start
-              </Button>
-              {lobby.startError && <p className="hint">{lobby.startError}</p>}
-            </div>
-          ) : (
-            <p className="waiting">
-              Waiting for the host to press Start<span className="dots" />
-            </p>
-          )}
+          {/* The bar already counts missing players; only other problems need saying here. */}
+          {isHost && lobby.startError && lobby.players.length >= MIN_PLAYERS && <p className="hint">{lobby.startError}</p>}
         </aside>
       </div>
 
       <WiiBar
-        left={<BarButton kind="wii" label="Leave lobby" onClick={() => setDialog('leave')} />}
-        right={<BarButton kind="mail" label="How to play" onClick={() => setDialog('rules')} />}
+        left={<BarButton kind="wii" label="HOME Menu" sound={sfx.homeOpen} onClick={() => setDialog('home')} />}
+        right={
+          <div className="bar-right">
+            {/* Like a channel's preview screen: Start sits in the bar, always in reach. */}
+            {isHost ? (
+              <Button
+                tone="red"
+                size="lg"
+                sound="channelOpen"
+                className="wii-start"
+                disabled={!!lobby.startError}
+                title={lobby.startError ?? 'Start the game'}
+                onClick={() => send({ type: 'startGame' })}
+              >
+                Start
+              </Button>
+            ) : (
+              <p className="bar-waiting">
+                Waiting for host<span className="dots" />
+              </p>
+            )}
+            <BarButton kind="mail" label="How to play" onClick={() => setDialog('rules')} />
+          </div>
+        }
       >
         <button
           type="button"
@@ -127,28 +139,8 @@ export function DoodleLobby({ lobby }: { lobby: LobbyState }) {
           <DoodleRules lobby={lobby} />
         </WiiDialog>
       )}
-      {dialog === 'leave' && <LeaveDialog onClose={() => setDialog(null)} />}
+      {dialog === 'home' && <HomeMenu players={lobby.players} inGame={false} onClose={() => setDialog(null)} onRules={() => setDialog('rules')} />}
     </div>
-  );
-}
-
-export function LeaveDialog({ onClose, inGame }: { onClose: () => void; inGame?: boolean }) {
-  return (
-    <WiiDialog
-      onClose={onClose}
-      actions={
-        <>
-          <Button tone="a" sound="back" onClick={onClose}>
-            No
-          </Button>
-          <Button tone="a" sound="back" onClick={() => send({ type: 'leaveLobby' })}>
-            Yes
-          </Button>
-        </>
-      }
-    >
-      <p className="wii-prompt">{inGame ? 'Leave the game and return to the Wii Menu?' : 'Return to the Wii Menu?'}</p>
-    </WiiDialog>
   );
 }
 
@@ -170,6 +162,29 @@ function PlayerChannel({ player, isMe, canKick }: { player: LobbyPlayer; isMe: b
           ✕
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * An empty slot. Every other one is now and then visited by a passer-by Mii who wanders
+ * in, stops to look around, then carries on. Timing comes from the slot number, so each
+ * keeps its own rhythm and only a couple are on screen at once. Purely decorative: these
+ * aren't players, so they're pale and nameless.
+ */
+function EmptyChannel({ slot }: { slot: number }) {
+  if (slot % 2) return <div className="channel channel-empty" aria-hidden />;
+  const duration = 22 + ((slot * 7) % 13);
+  const style = {
+    '--wander-time': `${duration}s`,
+    '--wander-delay': `${-((slot * 9.7) % duration).toFixed(1)}s`,
+    '--wander-dir': (slot / 2) % 2 ? 'reverse' : 'normal',
+  } as CSSProperties;
+  return (
+    <div className="channel channel-empty" aria-hidden>
+      <span className="wander" style={style}>
+        <Mii seed={`passer-by-${slot}`} color={(slot * 5) % 12} />
+      </span>
     </div>
   );
 }
