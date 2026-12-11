@@ -164,6 +164,8 @@ export class FrenchToastGame {
   private teamCursor: [number, number] = [0, 0];
   /** Co-op: [alien]. Teams: [team 0's alien, team 1's alien]. */
   private aliens: string[] = [];
+  /** Players who already saw this word's secret as an Alien before leaving and rejoining. */
+  private formerAliens: string[] = [];
   private firstTeam: Team = 0;
   private activeTeam: Team = 0;
   private stealTeam: Team | null = null;
@@ -179,6 +181,7 @@ export class FrenchToastGame {
   static restore(data: unknown): FrenchToastGame {
     const game = Object.assign(Object.create(FrenchToastGame.prototype) as FrenchToastGame, decode(data));
     game.random = Math.random;
+    game.formerAliens ??= [];
     return game;
   }
 
@@ -237,8 +240,12 @@ export class FrenchToastGame {
 
   /** Who may guess right now. */
   private guessers() {
-    if (this.phase === 'steal') return this.teamMembers(this.stealTeam!).filter((s) => !this.isAlien(s.id));
-    return this.present().filter((s) => !this.isAlien(s.id) && (this.mode.id === 'coop' || s.team === this.activeTeam));
+    if (this.phase === 'steal') {
+      return this.teamMembers(this.stealTeam!).filter((s) => !this.isAlien(s.id) && !this.formerAliens.includes(s.id));
+    }
+    return this.present().filter(
+      (s) => !this.isAlien(s.id) && !this.formerAliens.includes(s.id) && (this.mode.id === 'coop' || s.team === this.activeTeam),
+    );
   }
 
   isOver() {
@@ -288,6 +295,7 @@ export class FrenchToastGame {
     this.tap = null;
     this.result = null;
     this.stealTeam = null;
+    this.formerAliens = [];
     this.round = 0;
     if (this.mode.id === 'teams') {
       const a = this.pickAlien(0);
@@ -501,6 +509,7 @@ export class FrenchToastGame {
   private guess(me: Seat, raw: unknown, now: number): string | null {
     if (this.phase !== 'guess' && this.phase !== 'steal') return 'Wait for the Alien to say “French Toast!”';
     if (!this.guessers().includes(me)) {
+      if (this.formerAliens.includes(me.id)) return 'You already know this word — wait for the next one!';
       return this.isAlien(me.id) ? 'Aliens can only repeat guesses!' : "It's not your team's turn to guess.";
     }
     const text = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, GUESS_MAX) : '';
@@ -558,6 +567,7 @@ export class FrenchToastGame {
       if (left.length === 0) return this.enter('gameOver', now);
       // A team that loses its Alien hands the word to a teammate.
       if (this.aliens[team] === s.id) {
+        if (!this.formerAliens.includes(s.id)) this.formerAliens.push(s.id);
         this.aliens[team] = left[0]!.id;
         this.note(`${left[0]!.name} takes over as ${TEAM_NAMES[team]}'s Alien.`, 'info');
       }
@@ -569,6 +579,17 @@ export class FrenchToastGame {
       }
     }
     if (this.phase === 'reveal' && this.present().every((p) => p.ready)) this.advance(now);
+  }
+
+  /** Brings back a player who was marked gone so they resume playing with their team and stats. */
+  playerRejoined(playerId: string): boolean {
+    const s = this.seat(playerId);
+    if (!s) return false;
+    if (this.phase === 'gameOver' || !s.gone) return true;
+    s.gone = false;
+    s.ready = false;
+    this.note(`${s.name} rejoined the game.`, 'info');
+    return true;
   }
 
   // ---- views ---------------------------------------------------------------
@@ -620,6 +641,7 @@ export class FrenchToastGame {
     const me = this.seat(playerId) ?? this.seats[0]!;
     const revealed = this.phase === 'reveal' || this.phase === 'gameOver';
     const iAmAlien = this.isAlien(me.id);
+    const iKnowSecret = iAmAlien || this.formerAliens.includes(me.id);
     const isActiveAlien = me.id === this.alienId;
     const crewScore = this.history.reduce((sum, r) => sum + r.points, 0);
     const [a, b] = this.teamScores;
@@ -639,7 +661,7 @@ export class FrenchToastGame {
       alienIds: [...this.aliens],
       activeTeam: this.mode.id === 'teams' ? this.activeTeam : null,
       stealTeam: this.stealTeam,
-      secret: revealed || iAmAlien ? this.secret : null,
+      secret: revealed || iKnowSecret ? this.secret : null,
       hand: this.phase === 'hint' && isActiveAlien ? [...this.hand] : null,
       placedSlot: this.phase === 'hint' ? this.placedSlot : null,
       track: this.track.map((h) => (h ? { ...h } : null)),

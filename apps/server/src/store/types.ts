@@ -7,6 +7,8 @@ export interface SessionRec {
   token: string;
   name: string;
   lobbyCode: string | null;
+  /** Last lobby this session belonged to while a game was running, so timed-out players auto-rejoin. */
+  lastLobbyCode?: string | null;
 }
 
 /** A lobby as stored: plain JSON. `game` is the engine's snapshot. */
@@ -23,6 +25,8 @@ export interface LobbyRec {
   connected: Record<string, boolean>;
   /** When each disconnected player was last seen; they're dropped after a grace period. */
   awaySince: Record<string, number>;
+  /** Players who timed out or left mid-game (not kicked) and can still reclaim their seat. */
+  dropped?: Record<string, { name: string; color: number }>;
   config: unknown;
   game: unknown | null;
   /** Set while a game runs, so its result is recorded on the leaderboard exactly once. */

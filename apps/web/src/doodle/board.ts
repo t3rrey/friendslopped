@@ -57,6 +57,7 @@ export const localBoard = (): BoardSource => new Board();
  */
 class LiveBoard extends Board {
   private lastCanvas: DrawOp[] | null = null;
+  private lastLobbyCode = '';
   private rev = -1;
   /** The turn whose drawing this player owns; their local copy runs ahead of the server's. */
   private ownTurn = '';
@@ -68,15 +69,27 @@ class LiveBoard extends Board {
   }
 
   private sync() {
-    const { lobby, me } = getState();
+    const { lobby, me, status } = getState();
+    if (status === 'reconnecting') {
+      // Force the drawer's canvas to reconcile with the server once the socket comes back.
+      this.ownTurn = '';
+      this.lastCanvas = null;
+    }
     const view = lobby?.gameId === 'doodle' ? (lobby.game as DoodleView | null) : null;
-    if (!view) {
+    if (!view || !lobby) {
       this.rev = -1; // the next game starts counting again
+      this.lastLobbyCode = '';
+      this.ownTurn = '';
       return;
+    }
+    if (lobby.code !== this.lastLobbyCode) {
+      this.lastLobbyCode = lobby.code;
+      this.rev = -1;
+      this.ownTurn = '';
     }
     if (view.canvas === this.lastCanvas) return;
     this.lastCanvas = view.canvas;
-    const turn = `${view.round}:${view.drawerId}`;
+    const turn = `${lobby.code}:${view.turnId}:${view.drawerId}`;
     if (view.phase === 'draw' && view.drawerId === me?.id) {
       if (this.ownTurn === turn) return;
       this.ownTurn = turn;

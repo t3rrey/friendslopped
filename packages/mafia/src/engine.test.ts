@@ -187,3 +187,14 @@ test('outcome: the winning team places first', () => {
   );
   assert.equal(entries.find((e) => e.id === killer)!.detail, 'Killer, died');
 });
+
+test('a player who left can rejoin as a ghost spectator without resurrecting', () => {
+  const { game, byRole } = setup(6);
+  const [villager] = byRole('villager');
+  game.playerLeft(villager!, 0);
+  assert.equal(game.view(villager!).myAlive, false);
+  assert.equal(game.playerRejoined(villager!), true);
+  assert.equal(game.playerRejoined('stranger'), false);
+  assert.equal(game.view(villager!).myAlive, false);
+  assert.deepEqual(game.view(villager!).canChat, ['dead']);
+});

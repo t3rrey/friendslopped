@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { NAME_MAX } from '@friendslopped/shared';
-import { connect, openLeaderboard, useNet } from '../net.ts';
+import { NAME_MAX, playerKey } from '@friendslopped/shared';
+import { clearSavedRejoin, connect, openLeaderboard, send, useNet } from '../net.ts';
 import { Button, ChunkyText } from '../ui.tsx';
 import { CLIENT_GAMES } from '../games.tsx';
 import { AlienSprite, ToastSprite } from '../frenchtoast/sprites.tsx';
@@ -9,9 +9,19 @@ const LOCKED: string[] = [];
 
 export function GameSelect({ onPick }: { onPick: (gameId: string) => void }) {
   const games = useNet((s) => s.games);
+  const lobbies = useNet((s) => s.lobbies);
+  const savedRejoin = useNet((s) => s.savedRejoin);
   const me = useNet((s) => s.me)!;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(me.name);
+  const [code, setCode] = useState('');
+
+  const matchingLobby = lobbies.find((l) => l.rejoinableNames?.some((n) => playerKey(n) === playerKey(me.name)));
+  const rejoinTarget = matchingLobby
+    ? { code: matchingLobby.code, lobbyName: matchingLobby.name, gameName: games.find((g) => g.id === matchingLobby.gameId)?.name ?? matchingLobby.gameId, dismissable: false }
+    : savedRejoin
+      ? { code: savedRejoin.code, lobbyName: savedRejoin.lobbyName, gameName: games.find((g) => g.id === savedRejoin.gameId)?.name ?? savedRejoin.gameId, dismissable: true }
+      : null;
 
   return (
     <div className="screen">
@@ -42,6 +52,26 @@ export function GameSelect({ onPick }: { onPick: (gameId: string) => void }) {
           </button>
         )}
       </header>
+      {rejoinTarget && (
+        <div className="rejoin-banner">
+          <div className="rejoin-banner-text">
+            <b>Rejoin {rejoinTarget.lobbyName}</b>
+            <small>
+              {rejoinTarget.gameName} · code <code>{rejoinTarget.code}</code>
+            </small>
+          </div>
+          <div className="rejoin-banner-actions">
+            <Button tone="b" size="sm" sound="join" onClick={() => send({ type: 'joinLobby', code: rejoinTarget.code })}>
+              Rejoin Game
+            </Button>
+            {rejoinTarget.dismissable && (
+              <button type="button" className="rejoin-dismiss" aria-label="Dismiss rejoin banner" onClick={clearSavedRejoin}>
+                ✕
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <div className="carts">
         {games.map((g) => {
           const client = CLIENT_GAMES[g.id];
@@ -127,6 +157,25 @@ export function GameSelect({ onPick }: { onPick: (gameId: string) => void }) {
           </div>
         ))}
       </div>
+      <form
+        className="inline-form quick-code"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (code.trim()) send({ type: 'joinLobby', code: code.trim() });
+        }}
+      >
+        <span>Have a room code?</span>
+        <input
+          value={code}
+          maxLength={4}
+          placeholder="CODE"
+          aria-label="Lobby code to join or rejoin"
+          onChange={(e) => setCode(e.target.value.toUpperCase())}
+        />
+        <Button tone="a" size="sm" type="submit" sound="select" disabled={code.trim().length !== 4}>
+          Join / Rejoin
+        </Button>
+      </form>
     </div>
   );
 }

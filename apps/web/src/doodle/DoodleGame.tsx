@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { LobbyState } from '@friendslopped/shared';
+import type { LobbyPlayer, LobbyState } from '@friendslopped/shared';
 import { BRUSH_SIZES, PALETTE, CHAOS_INK_COLOUR, GIANT_BRUSH_SIZE, TINY_BRUSH_SIZE, type ChaosChallenge, type DoodlePlayerView, type DoodleView, type TurnEndReason } from '@friendslopped/doodle';
 import { gameAction, send, useNet, useSecondsUntil } from '../net.ts';
 import { sfx } from '../sfx.ts';
-import { Button } from '../ui.tsx';
+import { Button, HudCode } from '../ui.tsx';
 import { liveBoard } from './board.ts';
 import { LeaveDialog } from './DoodleLobby.tsx';
 import { Mii } from './Mii.tsx';
@@ -31,11 +31,11 @@ export function DoodleGame({ lobby }: { lobby: LobbyState }) {
   const view = lobby.game as DoodleView;
   const me = useNet((s) => s.me)!;
   const isHost = lobby.hostId === me.id;
-  const colors = new Map(lobby.players.map((p) => [p.id, p.color]));
+  const lobbyPlayers = new Map(lobby.players.map((p) => [p.id, p]));
   const ctx: Ctx = {
     view,
     nameOf: (id) => view.players.find((p) => p.id === id)?.name ?? '?',
-    colorOf: (id) => colors.get(id) ?? view.players.find((p) => p.id === id)?.seat ?? 0,
+    colorOf: (id) => lobbyPlayers.get(id)?.color ?? view.players.find((p) => p.id === id)?.seat ?? 0,
   };
   const drawing = view.phase === 'draw' && view.drawerId === view.meId;
   const [selectedBrush, setBrush] = useState<Brush>({ tool: 'pen', color: 13, size: 10 });
@@ -64,17 +64,18 @@ export function DoodleGame({ lobby }: { lobby: LobbyState }) {
         </div>
         <WordHint view={view} />
         <Countdown view={view} />
-        {isHost && view.phase !== 'gameOver' ? (
-          <Button tone="z" size="sm" title="Host: skip the rest of this phase" onClick={() => gameAction({ type: 'advance' })}>
-            Skip ▶▶
-          </Button>
-        ) : (
-          <span />
-        )}
+        <div className="doodle-hud-right">
+          <HudCode code={lobby.code} />
+          {isHost && view.phase !== 'gameOver' && (
+            <Button tone="z" size="sm" title="Host: skip the rest of this phase" onClick={() => gameAction({ type: 'advance' })}>
+              Skip ▶▶
+            </Button>
+          )}
+        </div>
       </header>
 
       <div className="doodle-body">
-        <PlayerList {...ctx} />
+        <PlayerList {...ctx} lobbyPlayers={lobbyPlayers} />
         <main className="doodle-stage">
           <ChaosBanner view={view} />
           <div className="board-frame">
@@ -160,33 +161,37 @@ function Countdown({ view }: { view: DoodleView }) {
   );
 }
 
-function PlayerList({ view, colorOf }: Ctx) {
+function PlayerList({ view, colorOf, lobbyPlayers }: Ctx & { lobbyPlayers: Map<string, LobbyPlayer> }) {
   const ranked = [...view.players].sort((a, b) => b.score - a.score || a.seat - b.seat);
   const rank = (p: DoodlePlayerView) => ranked.findIndex((q) => q.score === p.score) + 1;
   return (
     <aside className="doodle-players">
       <ol>
-        {view.players.map((p) => (
-          <li
-            key={p.id}
-            className={`mii-row ${p.guessed ? 'mii-row-guessed' : ''} ${p.id === view.meId ? 'mii-row-me' : ''} ${p.gone ? 'mii-row-gone' : ''} ${
-              p.id === view.drawerId && view.phase !== 'gameOver' ? 'mii-row-drawing' : ''
-            }`}
-          >
-            <span className="mii-rank">#{rank(p)}</span>
-            <Mii seed={p.id} color={colorOf(p.id)} />
-            <span className="mii-info">
-              <b>{p.name}</b>
-              <small>
-                {p.score} pts{p.id === view.meId && <em> · you</em>}
-              </small>
-            </span>
-            {p.id === view.drawerId && view.phase !== 'gameOver' && <PencilIcon />}
-            {p.reaction && view.phase !== 'gameOver' && (
-              <PlayerReaction key={p.reaction.id} reaction={p.reaction} name={p.name} />
-            )}
-          </li>
-        ))}
+        {view.players.map((p) => {
+          const away = p.gone || lobbyPlayers.get(p.id)?.connected === false;
+          return (
+            <li
+              key={p.id}
+              className={`mii-row ${p.guessed ? 'mii-row-guessed' : ''} ${p.id === view.meId ? 'mii-row-me' : ''} ${away ? 'mii-row-gone' : ''} ${
+                p.id === view.drawerId && view.phase !== 'gameOver' ? 'mii-row-drawing' : ''
+              }`}
+            >
+              <span className="mii-rank">#{rank(p)}</span>
+              <Mii seed={p.id} color={colorOf(p.id)} />
+              <span className="mii-info">
+                <b>{p.name}</b>
+                <small>
+                  {p.score} pts{p.id === view.meId && <em> · you</em>}
+                  {away && <span className="mii-away"> · away</span>}
+                </small>
+              </span>
+              {p.id === view.drawerId && view.phase !== 'gameOver' && <PencilIcon />}
+              {p.reaction && view.phase !== 'gameOver' && (
+                <PlayerReaction key={p.reaction.id} reaction={p.reaction} name={p.name} />
+              )}
+            </li>
+          );
+        })}
       </ol>
     </aside>
   );

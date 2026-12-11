@@ -586,6 +586,17 @@ export class DoodleGame {
     if (this.phase === 'draw' && this.allGuessed()) this.endTurn('allGuessed', now);
   }
 
+  /** Brings back a player who was marked gone so they keep their score and rejoin the rotation. */
+  playerRejoined(playerId: string): boolean {
+    const s = this.seat(playerId);
+    if (!s) return false;
+    if (this.phase === 'gameOver' || !s.gone) return true;
+    s.gone = false;
+    if (!this.order.includes(s.id)) this.order.push(s.id);
+    this.say('system', `${s.name} rejoined the game.`);
+    return true;
+  }
+
   // ---- views ---------------------------------------------------------------
 
   /** Placed by score; players who left come last. */

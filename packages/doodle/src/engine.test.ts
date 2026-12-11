@@ -461,3 +461,18 @@ test('rating popups identify the voter, survive snapshots and only replay on a n
   copy.handle('p0', { type: 'advance' }, host);
   assert.ok(copy.view('p0').players.every((p) => p.reaction === null), 'popups reset on the next drawing');
 });
+
+test('a player who left can rejoin with their score and keep guessing', () => {
+  const g = game(3);
+  draw(g);
+  const word = g.view('p0').word!;
+  g.playerLeft('p2', 100);
+  assert.equal(g.view('p2').players.find((p) => p.id === 'p2')!.gone, true);
+  assert.match(g.handle('p2', { type: 'chat', text: word }, at(200))!, /not in this game/);
+
+  assert.equal(g.playerRejoined('p2'), true);
+  assert.equal(g.playerRejoined('stranger'), false);
+  assert.equal(g.view('p2').players.find((p) => p.id === 'p2')!.gone, false);
+  assert.equal(g.handle('p2', { type: 'chat', text: word }, at(300)), null);
+  assert.equal(g.view('p2').players.find((p) => p.id === 'p2')!.guessed, true);
+});
