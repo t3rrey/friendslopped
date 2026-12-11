@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LOBBY_NAME_MAX } from '@friendslopped/shared';
+import { LOBBY_NAME_MAX, playerKey } from '@friendslopped/shared';
 import { send, useNet } from '../net.ts';
 import { Button, ChunkyText, Panel } from '../ui.tsx';
 
@@ -35,25 +35,34 @@ export function LobbyBrowser({ gameId, onBack }: { gameId: string; onBack: () =>
               {lobbies.map((l) => {
                 const full = l.playerCount >= l.maxPlayers;
                 const mode = game.modes.find((m) => m.id === l.modeId);
+                const rejoinable = l.rejoinableNames ?? [];
+                const mySeatAway = rejoinable.some((n) => playerKey(n) === playerKey(me.name));
+                const canRejoin = l.status === 'playing' && rejoinable.length > 0;
+                const canReclaimWaiting = l.status === 'waiting' && full && rejoinable.length > 0;
+                const disabled = l.status === 'playing' ? !canRejoin : full && !canReclaimWaiting;
+                const label = canRejoin || canReclaimWaiting ? (mySeatAway ? 'Rejoin seat' : 'Rejoin') : l.status === 'playing' ? 'In game' : full ? 'Full' : 'Join';
                 return (
-                  <li key={l.code} className="lobby-row">
+                  <li key={l.code} className={`lobby-row ${mySeatAway ? 'lobby-row-rejoin' : ''}`}>
                     <div>
                       <b>{l.name}</b>
                       <small>
                         Host {l.hostName} · {mode?.name} · <code>{l.code}</code>
+                        {rejoinable.length > 0 && (
+                          <span className="lobby-away-tag"> · {rejoinable.length} away</span>
+                        )}
                       </small>
                     </div>
                     <span className="count">
                       {l.playerCount}/{l.maxPlayers}
                     </span>
                     <Button
-                      tone="b"
+                      tone={mySeatAway ? 'c' : canRejoin ? 'a' : 'b'}
                       size="sm"
                       sound="select"
-                      disabled={l.status === 'playing' || full}
+                      disabled={disabled}
                       onClick={() => send({ type: 'joinLobby', code: l.code })}
                     >
-                      {l.status === 'playing' ? 'In game' : full ? 'Full' : 'Join'}
+                      {label}
                     </Button>
                   </li>
                 );
@@ -75,7 +84,7 @@ export function LobbyBrowser({ gameId, onBack }: { gameId: string; onBack: () =>
               onChange={(e) => setCode(e.target.value.toUpperCase())}
             />
             <Button tone="a" type="submit" sound="select" disabled={code.trim().length !== 4}>
-              Join by code
+              Join / Rejoin
             </Button>
           </form>
         </Panel>

@@ -397,6 +397,16 @@ export class TunedInGame {
     this.advanceIfComplete(now);
   }
 
+  /** Brings back a player who was marked gone so they resume playing with their score and team. */
+  playerRejoined(playerId: string): boolean {
+    const s = this.seat(playerId);
+    if (!s) return false;
+    if (this.phase === 'gameOver' || !s.gone) return true;
+    s.gone = false;
+    s.ready = false;
+    return true;
+  }
+
   // ---- views ---------------------------------------------------------------
 
   /** Party: placed by score. Teams: the winning team places 1st (a tie places everyone 1st). */

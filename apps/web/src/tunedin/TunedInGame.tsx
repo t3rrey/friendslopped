@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { LobbyPlayer, LobbyState } from '@friendslopped/shared';
 import type { DialPlayerView, DialView } from '@friendslopped/tunedin';
 import { gameAction, send, useNet, useSecondsUntil } from '../net.ts';
-import { Avatar, Button, ChunkyText, Panel } from '../ui.tsx';
+import { Avatar, Button, ChunkyText, HudCode, Panel } from '../ui.tsx';
 import { playerColor } from '../colors.ts';
 import { Dial, type Needle } from './Dial.tsx';
 
@@ -38,7 +38,7 @@ export function TunedInGame({ lobby }: { lobby: LobbyState }) {
       <div className="phase-banner" key={`${view.phase}-${view.round}`} aria-hidden>
         <ChunkyText text={bannerText(view)} />
       </div>
-      <Hud view={view} isHost={isHost} />
+      <Hud view={view} isHost={isHost} code={lobby.code} />
       <div className="tunedin-body">
         <div className="tunedin-main">
           <div className="clue-bubble">
@@ -80,7 +80,7 @@ function bannerText(view: DialView) {
   return 'Reveal!';
 }
 
-function Hud({ view, isHost }: { view: DialView; isHost: boolean }) {
+function Hud({ view, isHost, code }: { view: DialView; isHost: boolean; code: string }) {
   const seconds = useSecondsUntil(view.phaseEndsAt);
   const label =
     view.mode.id === 'teams'
@@ -99,6 +99,7 @@ function Hud({ view, isHost }: { view: DialView; isHost: boolean }) {
         </div>
       )}
       <div className="hud-right">
+        <HudCode code={code} />
         {view.mode.id === 'teams' &&
           view.teams.map((t, i) => (
             <span key={t.name} className={`team-chip ${TEAM_CLASS[i]} ${view.activeTeam === i ? 'team-chip-active' : ''}`}>
@@ -281,18 +282,22 @@ function Stage({ view, isHost, nameOf }: { view: DialView; isHost: boolean; name
 }
 
 function Scoreboard({ view, lobbyPlayers }: { view: DialView; lobbyPlayers: Map<string, LobbyPlayer> }) {
-  const row = (p: DialPlayerView) => (
-    <li key={p.id} className={`score-row ${p.gone ? 'roster-away' : ''} ${p.id === view.meId ? 'score-me' : ''}`}>
-      <Avatar name={p.name} color={lobbyPlayers.get(p.id)?.color ?? p.seat} size="sm" />
-      <span className="score-name">
-        {p.name}
-        {p.id === view.psychicId && view.phase !== 'gameOver' && <span className="psychic-tag">🔮</span>}
-      </span>
-      {p.locked && view.phase === 'guess' && <span className="lock-tag">🔒</span>}
-      {p.roundPoints !== null && <span className="round-pts">+{p.roundPoints}</span>}
-      {view.mode.id === 'party' && <b className="score-pts">{p.score}</b>}
-    </li>
-  );
+  const row = (p: DialPlayerView) => {
+    const away = p.gone || lobbyPlayers.get(p.id)?.connected === false;
+    return (
+      <li key={p.id} className={`score-row ${away ? 'roster-away' : ''} ${p.id === view.meId ? 'score-me' : ''}`}>
+        <Avatar name={p.name} color={lobbyPlayers.get(p.id)?.color ?? p.seat} size="sm" />
+        <span className="score-name">
+          {p.name}
+          {p.id === view.psychicId && view.phase !== 'gameOver' && <span className="psychic-tag">🔮</span>}
+        </span>
+        {away && <span className="away">away</span>}
+        {p.locked && view.phase === 'guess' && <span className="lock-tag">🔒</span>}
+        {p.roundPoints !== null && <span className="round-pts">+{p.roundPoints}</span>}
+        {view.mode.id === 'party' && <b className="score-pts">{p.score}</b>}
+      </li>
+    );
+  };
 
   if (view.mode.id === 'teams') {
     return (

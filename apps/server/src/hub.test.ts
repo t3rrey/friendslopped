@@ -41,14 +41,18 @@ class Client {
     public hub: Hub,
     public name: string,
   ) {}
-  async join(sessionToken?: string) {
-    this.id = await this.hub.hello(this.conn, { type: 'hello', name: this.name, sessionToken });
-    this.token = (this.msgs.find((m) => m.type === 'welcome') as { sessionToken: string }).sessionToken;
+  async join(sessionToken?: string, extra?: { rejoinToken?: string; rejoinCode?: string }) {
+    this.id = await this.hub.hello(this.conn, { type: 'hello', name: this.name, sessionToken, ...extra });
+    const welcome = this.msgs.findLast((m) => m.type === 'welcome');
+    if (welcome?.type === 'welcome') this.token = welcome.sessionToken;
     await settle();
     return this;
   }
   async send(msg: Parameters<Hub['handle']>[1]) {
-    await this.hub.handle(this.id, msg, this.conn);
+    const rebound = await this.hub.handle(this.id, msg, this.conn);
+    if (rebound) this.id = rebound;
+    const welcome = this.msgs.findLast((m) => m.type === 'welcome');
+    if (welcome?.type === 'welcome') this.token = welcome.sessionToken;
     await settle();
   }
   get lobby(): LobbyState | null {
@@ -420,4 +424,213 @@ test('a finished game goes on the leaderboard once, and leavers forfeit', async 
   await last.send({ type: 'joinLobby', code: host.lobby!.code });
   await host.send({ type: 'startGame' });
   assert.equal(host.lobby!.lastMatch, null);
+});
+
+for (const spec of [
+  { gameId: 'mafia', modeId: 'speed', count: 4 },
+  { gameId: 'tunedin', modeId: 'party', count: 3 },
+  { gameId: 'frenchtoast', modeId: 'coop', count: 3 },
+  { gameId: 'doodle', modeId: 'classic', count: 3 },
+] as const) {
+  test(`disconnected player in ${spec.gameId} can rejoin from a new tab by code and keep their exact seat`, async () => {
+    const { a, b, clock } = cluster();
+    const browser = await new Client(b, 'Browser').join();
+    const host = await new Client(a, 'Host').join();
+    const guest = await new Client(b, 'Guest').join();
+    const extras = await Promise.all(
+      Array.from({ length: spec.count - 2 }, (_, i) => new Client(i % 2 ? a : b, `P${i}`).join()),
+    );
+    const code = await lobbyOf(host, [guest, ...extras], spec.gameId, spec.modeId);
+    await host.send({ type: 'startGame' });
+    const origId = guest.id;
+    const origColor = host.lobby!.players.find((p) => p.id === origId)!.color;
+
+    // Guest loses connection (e.g. tab closed, so no sessionStorage token).
+    await b.disconnect(guest.id, guest.conn);
+    clock.now += 12_000;
+    await a.renewLeases();
+    await b.renewLeases();
+    await a.tick();
+    await settle();
+    assert.equal(host.lobby!.players.find((p) => p.id === origId)!.connected, false);
+    assert.deepEqual(browser.lobbyList().find((l) => l.code === code)?.rejoinableNames, ['Guest']);
+
+    // Guest opens a brand-new tab/device (fresh session, no token) and joins by code.
+    const freshTab = await new Client(a, 'guest').join();
+    assert.notEqual(freshTab.id, origId);
+    await freshTab.send({ type: 'joinLobby', code });
+    assert.equal(freshTab.errors.length, 0, freshTab.errors.join());
+    assert.equal(freshTab.id, origId, 'rebound to the original player seat');
+    assert.equal(freshTab.lobby!.code, code);
+    assert.equal(freshTab.lobby!.players.find((p) => p.id === origId)!.connected, true);
+    assert.equal(freshTab.lobby!.players.find((p) => p.id === origId)!.color, origColor);
+    assert.equal(browser.lobbyList().find((l) => l.code === code)?.rejoinableNames, undefined);
+  });
+}
+
+test('joining an in-progress game with a different name offers seat picker, and active seats cannot be hijacked', async () => {
+  const { a, b } = cluster();
+  const host = await new Client(a, 'Host').join();
+  const guest = await new Client(b, 'Guest').join();
+  const third = await new Client(b, 'Third').join();
+  const code = await lobbyOf(host, [guest, third], 'doodle', 'classic');
+  await host.send({ type: 'startGame' });
+  const guestId = guest.id;
+
+  // Disconnect Guest.
+  await b.disconnect(guest.id, guest.conn);
+
+  // Someone on a new device with a different name joins by code -> receives rejoinOptions.
+  const otherDevice = await new Client(a, 'PhoneUser').join();
+  await otherDevice.send({ type: 'joinLobby', code });
+  const prompt = otherDevice.msgs.findLast((m) => m.type === 'rejoinOptions');
+  assert.ok(prompt?.type === 'rejoinOptions');
+  assert.equal(prompt.code, code);
+  assert.deepEqual(prompt.players.map((p) => [p.id, p.name]), [[guestId, 'Guest']]);
+
+  // Trying to hijack an actively connected player fails.
+  await otherDevice.send({ type: 'joinLobby', code, reclaimPlayerId: host.id });
+  assert.deepEqual(otherDevice.errors, ['That player is already back in the game.']);
+
+  // Picking Guest's disconnected seat succeeds and rebinds the connection.
+  await otherDevice.send({ type: 'joinLobby', code, reclaimPlayerId: guestId });
+  assert.equal(otherDevice.id, guestId);
+  assert.equal(otherDevice.lobby!.code, code);
+});
+
+test('rejoinToken resumes a closed tab automatically without stealing an active tab', async () => {
+  const { a, b } = cluster();
+  const host = await new Client(a, 'Host').join();
+  const guest = await new Client(a, 'Guest').join();
+  const code = await lobbyOf(host, [guest], 'doodle', 'classic');
+  await host.send({ type: 'startGame' });
+
+  // While Guest is STILL connected, a second tab with Guest's rejoinToken does NOT steal their session.
+  const secondTab = await new Client(b, 'Guest').join(undefined, { rejoinToken: guest.token, rejoinCode: code });
+  assert.notEqual(secondTab.id, guest.id);
+  assert.equal(secondTab.lobby, null);
+
+  // Once Guest disconnects (tab closed), a new tab with rejoinToken immediately resumes their seat.
+  await a.disconnect(guest.id, guest.conn);
+  const reopened = await new Client(b, 'Guest').join(undefined, { rejoinToken: guest.token, rejoinCode: code });
+  assert.equal(reopened.id, guest.id);
+  assert.equal(reopened.lobby!.code, code);
+});
+
+test('a player dropped after the playing grace period can still rejoin their seat, but kicked players cannot', async () => {
+  const { a, b, clock } = cluster();
+  const host = await new Client(a, 'Host').join();
+  const guest = await new Client(b, 'Guest').join();
+  const third = await new Client(b, 'Third').join();
+  const fourth = await new Client(a, 'Fourth').join();
+  const code = await lobbyOf(host, [guest, third, fourth], 'doodle', 'classic');
+  await host.send({ type: 'startGame' });
+  const guestId = guest.id;
+  const guestToken = guest.token;
+
+  // Kick Fourth mid-game.
+  await host.send({ type: 'kick', playerId: fourth.id });
+
+  // Guest disconnects and stays offline past PLAYING_GRACE_MS (5 min).
+  await b.disconnect(guest.id, guest.conn);
+  clock.now += 15_000;
+  await a.renewLeases();
+  await b.renewLeases();
+  await a.tick();
+  await settle();
+  clock.now += 6 * 60_000;
+  await a.renewLeases();
+  await b.renewLeases();
+  await a.tick();
+  await settle();
+
+  // Guest was dropped from active lobby players and marked gone in Doodle.
+  assert.equal(host.lobby!.players.some((p) => p.id === guestId), false);
+  assert.equal((host.lobby!.game as DoodleView).players.find((p) => p.id === guestId)!.gone, true);
+
+  // Kicked Fourth cannot rejoin.
+  const fourthRetry = await new Client(a, 'Fourth').join();
+  await fourthRetry.send({ type: 'joinLobby', code });
+  const promptForFourth = fourthRetry.msgs.findLast((m) => m.type === 'rejoinOptions');
+  assert.ok(promptForFourth?.type === 'rejoinOptions');
+  assert.deepEqual(promptForFourth.players.map((p) => p.name), ['Guest'], 'only dropped Guest is reclaimable, not kicked Fourth');
+
+  // Guest comes back with their original token -> automatically restored into the running game!
+  const back = await new Client(a, 'Guest').join(guestToken);
+  assert.equal(back.id, guestId);
+  assert.equal(back.lobby!.code, code);
+  assert.equal(host.lobby!.players.some((p) => p.id === guestId), true);
+  assert.equal((back.lobby!.game as DoodleView).players.find((p) => p.id === guestId)!.gone, false);
+});
+
+test('rejoining a waiting lobby from a new tab reclaims the disconnected seat instead of duplicating', async () => {
+  const { a, b } = cluster();
+  const host = await new Client(a, 'Host').join();
+  const guest = await new Client(b, 'Guest').join();
+  const code = await lobbyOf(host, [guest], 'mafia', 'classic');
+  const hostId = host.id;
+
+  await a.disconnect(host.id, host.conn);
+  const newTab = await new Client(b, 'Host').join();
+  await newTab.send({ type: 'joinLobby', code });
+  assert.equal(newTab.id, hostId);
+  assert.equal(newTab.lobby!.hostId, hostId, 'kept Host crown');
+  assert.equal(newTab.lobby!.players.length, 2, 'no duplicate player created');
+});
+
+test('seamless socket rotation across instances keeps the player online without going away', async () => {
+  const { a, b, clock } = cluster();
+  const host = await new Client(a, 'Host').join();
+  const guest = await new Client(a, 'Guest').join();
+  const code = await lobbyOf(host, [guest], 'doodle', 'classic');
+  await host.send({ type: 'startGame' });
+
+  // Open replacement socket on instance b BEFORE closing the old socket on instance a.
+  const rotated = await new Client(b, 'Guest').join(guest.token);
+  assert.equal(rotated.id, guest.id);
+  assert.equal(rotated.lobby!.code, code);
+
+  // Close the old socket and advance past lease expiry while only the new socket renews.
+  await a.disconnect(guest.id, guest.conn);
+  clock.now += 40_000;
+  await a.renewLeases();
+  await b.renewLeases();
+  await a.tick();
+  await settle();
+
+  assert.equal(host.lobby!.players.find((p) => p.id === guest.id)!.connected, true, 'never went away during rotation');
+  await rotated.send({ type: 'gameAction', action: { type: 'chat', text: 'still here' } });
+  assert.ok(
+    (host.lobby!.game as DoodleView).chat.some((l) => l.text === 'still here'),
+    'rotated socket continues acting seamlessly',
+  );
+});
+
+test('a transient bus subscribe failure on startup does not cause an unhandled rejection', async () => {
+  const backend = createMemoryBackend();
+  backends.push(backend);
+  const flakyBus = backend.bus();
+  const origSubscribe = flakyBus.subscribe.bind(flakyBus);
+  let failedOnce = false;
+  flakyBus.subscribe = async (ch) => {
+    if (!failedOnce) {
+      failedOnce = true;
+      throw new Error('MaxRetriesPerRequestError');
+    }
+    return origSubscribe(ch);
+  };
+  let unhandled: unknown = null;
+  const onUnhandled = (err: unknown) => {
+    unhandled = err;
+  };
+  process.once('unhandledRejection', onUnhandled);
+  try {
+    const hub = new Hub(backend.store, flakyBus);
+    await settle();
+    assert.equal(unhandled, null, 'startup subscribe failure is caught cleanly');
+    const c = await new Client(hub, 'Host').join();
+    assert.ok(c.id);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
 });

@@ -135,6 +135,7 @@
 /* ---- in-game ---------------------------------------------------------------- */
 
 .theme-cube .hud-timer { border: 2px solid rgba(220, 210, 255, 0.6); background: rgba(30, 14, 90, 0.75); box-shadow: 0 6px 16px rgba(10, 0, 40, 0.45); }
+.theme-cube .hud-code { border: 2px solid rgba(220, 210, 255, 0.55); background: rgba(30, 14, 90, 0.72); box-shadow: 0 4px 12px rgba(10, 0, 40, 0.4); }
 .theme-cube .hud-icon { border: 2px solid #fff; box-shadow: 0 4px 10px rgba(10, 0, 40, 0.5); }
 .theme-cube .hud-phase { color: #fff; }
 .theme-cube .phase-banner { color: #fff; }

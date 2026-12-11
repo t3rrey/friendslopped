@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { LobbyPlayer, LobbyState } from '@friendslopped/shared';
 import { ROLE_INFO, SKIP, type ChatChannel, type MafiaView, type PlayerView, type Role } from '@friendslopped/mafia';
 import { gameAction, send, useNet, useSecondsUntil } from '../net.ts';
-import { Avatar, Button, ChunkyText, Panel } from '../ui.tsx';
+import { Avatar, Button, ChunkyText, HudCode, Panel } from '../ui.tsx';
 
 const PHASE_TITLE: Record<MafiaView['phase'], (round: number) => string> = {
   reveal: () => 'Your Role',
@@ -26,7 +26,7 @@ export function MafiaGame({ lobby }: { lobby: LobbyState }) {
   return (
     <div className={`mafia phase-${view.phase}`}>
       <PhaseBanner key={`${view.phase}-${view.round}`} view={view} />
-      <Hud view={view} isHost={isHost} />
+      <Hud view={view} isHost={isHost} code={lobby.code} />
       <div className="mafia-body">
         <div className="mafia-main">
           <Stage view={view} isHost={isHost} />
@@ -47,7 +47,7 @@ function PhaseBanner({ view }: { view: MafiaView }) {
   );
 }
 
-function Hud({ view, isHost }: { view: MafiaView; isHost: boolean }) {
+function Hud({ view, isHost, code }: { view: MafiaView; isHost: boolean; code: string }) {
   const seconds = useSecondsUntil(view.phaseEndsAt);
   const alive = view.players.filter((p) => p.alive).length;
   return (
@@ -63,6 +63,7 @@ function Hud({ view, isHost }: { view: MafiaView; isHost: boolean }) {
         </div>
       )}
       <div className="hud-right">
+        <HudCode code={code} />
         <span className="hud-alive">
           ♥ × {alive}
         </span>
@@ -246,6 +247,7 @@ function PlayerGrid({ view, lobbyPlayers }: { view: MafiaView; lobbyPlayers: Map
         const selected = night ? night.targetId === p.id : voting && myVote === p.id;
         const voters = showVotes ? view.votes.filter((v) => v.targetId === p.id).map((v) => v.voterId) : [];
         const allyPicked = night?.allyPicks.filter((a) => a.targetId === p.id) ?? [];
+        const away = lobbyPlayers.get(p.id)?.connected === false;
         const onPick = () => {
           if (night) gameAction({ type: 'nightTarget', targetId: selected ? null : p.id });
           else gameAction({ type: 'vote', targetId: selected ? null : p.id });
@@ -257,6 +259,7 @@ function PlayerGrid({ view, lobbyPlayers }: { view: MafiaView; lobbyPlayers: Map
               className={[
                 'pcard',
                 p.alive ? '' : 'pcard-dead',
+                away ? 'pcard-away' : '',
                 targetable ? 'pcard-target' : '',
                 selected ? `pcard-selected pcard-${night?.action ?? 'vote'}` : '',
                 p.id === view.meId ? 'pcard-me' : '',
@@ -269,7 +272,7 @@ function PlayerGrid({ view, lobbyPlayers }: { view: MafiaView; lobbyPlayers: Map
                 {p.name}
                 {p.id === view.meId && <em> you</em>}
               </span>
-              <PlayerBadges p={p} view={view} />
+              <PlayerBadges p={p} view={view} away={away} />
               {(view.phase === 'reveal' || view.phase === 'day') && p.alive && p.ready && <span className="pcard-ready">READY</span>}
               {allyPicked.length > 0 && <span className="pcard-ally-pick">☠ {allyPicked.length}</span>}
               {voters.length > 0 && (
@@ -288,11 +291,12 @@ function PlayerGrid({ view, lobbyPlayers }: { view: MafiaView; lobbyPlayers: Map
   );
 }
 
-function PlayerBadges({ p, view }: { p: PlayerView; view: MafiaView }) {
+function PlayerBadges({ p, view, away }: { p: PlayerView; view: MafiaView; away: boolean }) {
   const role: Role | null = p.role;
   return (
     <span className="pcard-badges">
       {!p.alive && <span className="badge badge-dead">✝ dead</span>}
+      {away && <span className="badge badge-away">away</span>}
       {role && (p.id !== view.meId || !p.alive) && <span className={`badge role-${role}`}>{ROLE_INFO[role].name}</span>}
       {p.investigated && (
         <span className={`badge ${p.investigated === 'killers' ? 'badge-guilty' : 'badge-innocent'}`}>
