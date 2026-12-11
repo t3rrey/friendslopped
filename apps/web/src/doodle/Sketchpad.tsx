@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { CANVAS_H, CANVAS_W, PALETTE, type DrawOp } from '@friendslopped/doodle';
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
+import { CANVAS_H, CANVAS_W, PALETTE, rainbowColour, type DrawOp } from '@friendslopped/doodle';
 import type { BoardSource } from './board.ts';
+import { tremor, type BoardEffects } from './chaos.ts';
 import { dot, paintAll, paintOp, segment } from './paint.ts';
 
 export type Tool = 'pen' | 'fill' | 'eraser';
@@ -16,6 +17,9 @@ export interface Brush {
  */
 const FLUSH_MS = 120;
 const BATCH_POINTS = 120;
+/** Blindfold: frames over which a finished stroke washes out on the drawer's screen. */
+const BLIND_FADE_FRAMES = 16;
+const NO_EFFECTS: BoardEffects = {};
 
 interface Stroke {
   s: number;
@@ -27,33 +31,78 @@ interface Stroke {
   sent: boolean;
 }
 
-/** The drawing board. Renders `source`; with a `brush`, the player can draw on it too. */
-export function Sketchpad({ source, brush, className = '' }: { source: BoardSource; brush: Brush | null; className?: string }) {
+/**
+ * The drawing board. Renders `source`; with a `brush`, the player can draw on it too.
+ * `effects` warp only this player's view and input; `onStroke` fires as each stroke finishes.
+ */
+export function Sketchpad({
+  source,
+  brush,
+  className = '',
+  effects = NO_EFFECTS,
+  onStroke,
+}: {
+  source: BoardSource;
+  brush: Brush | null;
+  className?: string;
+  effects?: BoardEffects;
+  onStroke?: () => void;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
   const stroke = useRef<Stroke | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   /** The op this board just drew itself, so the echo from `source` isn't painted twice. */
   const own = useRef<DrawOp | null>(null);
+  const wipe = useRef<number | null>(null);
   const [scale, setScale] = useState(1);
+  const blind = Boolean(effects.blind && brush);
+  /** The id the next stroke will take, so Rainbow Brush can preview its colour. */
+  const nextStroke = useSyncExternalStore(source.subscribe, () => (source.ops().at(-1)?.s ?? 0) + 1);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     ctxRef.current = ctx;
-    paintAll(ctx, source.ops());
+    // Blindfolded, the drawer's board stays blank apart from the stroke in hand.
+    const ops = () => (blind ? [] : source.ops());
+    paintAll(ctx, ops());
     const unsubscribe = source.subscribe((op) => {
-      if (op && op === own.current) return;
+      if (op && (op === own.current || blind)) return;
       if (op) paintOp(ctx, op);
-      else paintAll(ctx, source.ops());
+      else paintAll(ctx, ops());
     });
     const observer = new ResizeObserver(() => setScale(canvas.clientWidth / CANVAS_W || 1));
     observer.observe(canvas);
     return () => {
       unsubscribe();
       observer.disconnect();
+      if (wipe.current !== null) cancelAnimationFrame(wipe.current);
+      wipe.current = null;
     };
-  }, [source]);
+  }, [source, blind]);
+
+  /** Blindfold: wash the board back to white a little each frame, so lines fade instead of blinking out. */
+  const fadeOut = () => {
+    const ctx = ctxRef.current!;
+    let frame = 0;
+    const step = () => {
+      if (++frame >= BLIND_FADE_FRAMES) {
+        wipe.current = null;
+        return paintAll(ctx, []);
+      }
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      wipe.current = requestAnimationFrame(step);
+    };
+    wipe.current = requestAnimationFrame(step);
+  };
+  const stopFade = () => {
+    if (wipe.current === null) return;
+    cancelAnimationFrame(wipe.current);
+    wipe.current = null;
+    paintAll(ctxRef.current!, []);
+  };
 
   const flush = () => {
     const st = stroke.current;
@@ -72,8 +121,11 @@ export function Sketchpad({ source, brush, className = '' }: { source: BoardSour
     timer.current = null;
   };
   const endStroke = () => {
+    if (!stroke.current) return;
     flush();
     dropStroke();
+    onStroke?.();
+    if (blind) fadeOut();
   };
 
   // Losing the brush means the turn ended; the server won't take any more of this stroke.
@@ -82,11 +134,21 @@ export function Sketchpad({ source, brush, className = '' }: { source: BoardSour
   });
   useEffect(() => dropStroke, []);
 
-  const toBoard = (e: { clientX: number; clientY: number }): [number, number] => {
+  const toBoard = (e: { clientX: number; clientY: number; timeStamp: number }): [number, number] => {
     const r = canvasRef.current!.getBoundingClientRect();
-    const x = Math.round(((e.clientX - r.left) * CANVAS_W) / r.width);
-    const y = Math.round(((e.clientY - r.top) * CANVAS_H) / r.height);
-    return [Math.min(CANVAS_W, Math.max(0, x)), Math.min(CANVAS_H, Math.max(0, y))];
+    let x = ((e.clientX - r.left) * CANVAS_W) / r.width;
+    let y = ((e.clientY - r.top) * CANVAS_H) / r.height;
+    if (effects.shaky) {
+      const [dx, dy] = tremor(e.timeStamp);
+      x += dx;
+      y += dy;
+    }
+    // The rotated board still reports its unrotated box, so turn the point around to match.
+    if (effects.flipped) {
+      x = CANVAS_W - x;
+      y = CANVAS_H - y;
+    }
+    return [Math.min(CANVAS_W, Math.max(0, Math.round(x))), Math.min(CANVAS_H, Math.max(0, Math.round(y)))];
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -94,9 +156,13 @@ export function Sketchpad({ source, brush, className = '' }: { source: BoardSour
     e.preventDefault();
     const [x, y] = toBoard(e);
     const s = (source.ops().at(-1)?.s ?? 0) + 1;
-    const c = brush.tool === 'eraser' ? 0 : brush.color;
+    const c = brush.tool === 'eraser' ? 0 : effects.rainbow ? rainbowColour(s) : brush.color;
+    stopFade();
     if (brush.tool === 'fill') {
-      if (x < CANVAS_W && y < CANVAS_H) source.add({ k: 'fill', s, c, x, y });
+      if (x < CANVAS_W && y < CANVAS_H) {
+        source.add({ k: 'fill', s, c, x, y });
+        onStroke?.();
+      }
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -122,10 +188,10 @@ export function Sketchpad({ source, brush, className = '' }: { source: BoardSour
   return (
     <canvas
       ref={canvasRef}
-      className={`sketchpad ${brush ? 'sketchpad-live' : ''} ${className}`}
+      className={`sketchpad ${brush ? 'sketchpad-live' : ''} ${effects.flipped && brush ? 'sketchpad-flipped' : ''} ${className}`}
       width={CANVAS_W}
       height={CANVAS_H}
-      style={{ cursor: brush ? cursorFor(brush, scale) : undefined }}
+      style={{ cursor: brush ? cursorFor(effects.rainbow && brush.tool === 'pen' ? { ...brush, color: rainbowColour(nextStroke) } : brush, scale) : undefined }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endStroke}

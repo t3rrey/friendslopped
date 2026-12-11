@@ -16,7 +16,7 @@ import type {
   TurnEndReason,
 } from './types.ts';
 import { WORDS } from './words.ts';
-import { CHAOS_CHALLENGES, MEMORY_PEEK_MS, chaosDrawTime, constrainChaosOp } from './chaos.ts';
+import { CHAOS_CHALLENGES, MEMORY_PEEK_MS, STROKE_LIMIT, chaosDrawTime, constrainChaosOp } from './chaos.ts';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 12;
@@ -219,6 +219,9 @@ export class DoodleGame {
   private lastChaosId: ChaosId | null = null;
   private memoryHidesAt: number | null = null;
   private memoryHidden = false;
+  /** Ten Strokes: strokes started this turn, and the id of the one in progress. */
+  private strokesUsed = 0;
+  private openStroke: number | null = null;
   private ratings = new Map<string, DrawingRating>();
   private ratingReactions = new Map<string, DrawingReaction>();
   private ratingReactionSeq = 0;
@@ -267,6 +270,8 @@ export class DoodleGame {
     game.lastChaosId ??= null;
     game.memoryHidesAt ??= null;
     game.memoryHidden ??= false;
+    game.strokesUsed ??= 0;
+    game.openStroke ??= null;
     return game;
   }
 
@@ -328,6 +333,8 @@ export class DoodleGame {
     if (this.chaos) this.say('system', `${this.seat(this.drawerId)!.name}'s chaos challenge: ${this.chaos.name}. ${this.chaos.description}`);
     this.memoryHidesAt = null;
     this.memoryHidden = false;
+    this.strokesUsed = 0;
+    this.openStroke = null;
     this.ratings.clear();
     this.ratingReactions.clear();
     this.word = '';
@@ -475,6 +482,8 @@ export class DoodleGame {
     if (this.phase !== 'draw' || playerId !== this.drawerId) return null;
     if (this.chaos?.id === 'noErasing' && (a.type === 'undo' || a.type === 'clear')) return null;
 
+    // Undo can hand back a stroke id, so the next op always opens a new stroke.
+    if (a.type !== 'draw') this.openStroke = null;
     if (a.type === 'clear') {
       if (!this.canvas.length) return null;
       this.canvas = [];
@@ -495,6 +504,11 @@ export class DoodleGame {
     if (!op || this.canvas.length >= CANVAS_OPS_MAX) return null;
     const points = op.k === 'line' ? op.p.length : 0;
     if (this.canvasPoints + points > CANVAS_POINTS_MAX) return null;
+    if (this.chaos?.id === 'strokeLimit' && op.s !== this.openStroke) {
+      if (this.strokesUsed >= STROKE_LIMIT) return null;
+      this.strokesUsed++;
+      this.openStroke = op.s;
+    }
     this.canvas.push(op);
     this.canvasPoints += points;
     return { kind: 'op', op, rev: ++this.canvasRev };
@@ -636,6 +650,7 @@ export class DoodleGame {
       turnId: this.turnNo,
       chaos: this.chaos,
       wordHidesAt: this.memoryHidesAt,
+      strokesLeft: this.chaos?.id === 'strokeLimit' ? STROKE_LIMIT - this.strokesUsed : null,
       ratings: {
         likes: [...this.ratings.values()].filter((rating) => rating === 'like').length,
         dislikes: [...this.ratings.values()].filter((rating) => rating === 'dislike').length,
