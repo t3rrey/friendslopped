@@ -83,6 +83,15 @@ export const sfx = {
   plink: () => seq([1319, 1760], 0.04, 'sine', 0.06),
   chime: () => seq([784, 988, 1175, 1568], 0.07, 'sine', 0.09),
   pop: () => tone(660, 0, 0.08, 'sine', 0.06),
+  // A slot reel slowing to a stop, then a bright landing chord. Times match .chaos-reel-strip.
+  chaosReel: () => {
+    let t = 0;
+    for (const gap of [0.05, 0.05, 0.055, 0.06, 0.065, 0.075, 0.085, 0.1, 0.12, 0.15]) {
+      tone(1400, t, 0.03, 'square', 0.025);
+      t += gap;
+    }
+    for (const f of [784, 988, 1319]) tone(f, t + 0.02, 0.35, 'triangle', 0.06);
+  },
   cheer: () => crowdVoice(180, 380),
   boo: () => crowdVoice(160, 85),
 };

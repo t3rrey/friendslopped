@@ -11,7 +11,18 @@ export interface DrawingReaction {
 
 export const DRAWING_REACTION_MS = 3000;
 
-export type ChaosId = 'oneColour' | 'giantBrush' | 'memory' | 'tinyBrush' | 'noErasing' | 'speedDraw';
+export type ChaosId =
+  | 'oneColour'
+  | 'giantBrush'
+  | 'memory'
+  | 'tinyBrush'
+  | 'noErasing'
+  | 'speedDraw'
+  | 'upsideDown'
+  | 'rainbow'
+  | 'blindfold'
+  | 'shakyHands'
+  | 'strokeLimit';
 export interface ChaosChallenge {
   id: ChaosId;
   name: string;
@@ -108,6 +119,8 @@ export interface DoodleView {
   chaos: ChaosChallenge | null;
   /** Server deadline for the Memory Test word to disappear; null in other challenges. */
   wordHidesAt: number | null;
+  /** Strokes the drawer has left in a Ten Strokes challenge; null in other challenges. */
+  strokesLeft: number | null;
   /** Drawer only, while choosing. */
   choices: string[] | null;
   /** The word, for the drawer, players who guessed it, and everyone once the turn ends. */

@@ -2,7 +2,7 @@ import { after, beforeEach, test } from 'node:test';
 import { Redis } from 'ioredis';
 import assert from 'node:assert/strict';
 import type { LobbyState, LobbySummary, ServerMessage } from '@friendslopped/shared';
-import type { DoodleView } from '@friendslopped/doodle';
+import { rainbowColour, type DoodleView } from '@friendslopped/doodle';
 import { Hub, type Connection } from './hub.ts';
 import { createMemoryBackend } from './store/memory.ts';
 import { createRedisBackend } from './store/redis.ts';
@@ -338,7 +338,7 @@ test('Doodle chaos settings and enforced strokes are shared across server instan
   await host.send({ type: 'gameAction', action: { type: 'draw', op: { k: 'line', s: 1, c: 3, w: 1, p: [10, 10, 20, 20] } } });
   await guest.send({ type: 'gameAction', action: { type: 'chat', text: 'hello' } });
   const op = view(guest).canvas[0]!;
-  assert.equal(op.c, chaos?.id === 'oneColour' ? 13 : 3);
+  assert.equal(op.c, chaos?.id === 'oneColour' ? 13 : chaos?.id === 'rainbow' ? rainbowColour(1) : 3);
   assert.ok(op.k === 'line');
   assert.equal(op.w, chaos?.id === 'giantBrush' ? 44 : chaos?.id === 'tinyBrush' ? 4 : 1);
   for (let step = 0; step < 2; step++) await host.send({ type: 'gameAction', action: { type: 'advance' } });
