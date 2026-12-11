@@ -4,11 +4,11 @@ import { BRUSH_SIZES, PALETTE, CHAOS_INK_COLOUR, GIANT_BRUSH_SIZE, RAINBOW_COLOU
 import { gameAction, send, useNet, useSecondsUntil } from '../net.ts';
 import { sfx } from '../sfx.ts';
 import { Button, HudCode } from '../ui.tsx';
+import { DoodleRules } from './DoodleSettings.tsx';
 import { liveBoard } from './board.ts';
-import { LeaveDialog } from './DoodleLobby.tsx';
 import { Mii } from './Mii.tsx';
 import { Sketchpad, type Brush, type Tool } from './Sketchpad.tsx';
-import { BarButton } from './wii.tsx';
+import { BarButton, HomeMenu, WiiDialog } from './wii.tsx';
 import { DrawingReactions } from './DrawingReactions.tsx';
 import { PlayerReaction } from './PlayerReaction.tsx';
 import { ChaosBanner, ChaosReveal } from './ChaosBanner.tsx';
@@ -41,7 +41,7 @@ export function DoodleGame({ lobby }: { lobby: LobbyState }) {
   const [selectedBrush, setBrush] = useState<Brush>({ tool: 'pen', color: 13, size: 10 });
   const brush = chaosBrush(selectedBrush, view.chaos);
   const strokes = useStrokeBudget(view);
-  const [leaving, setLeaving] = useState(false);
+  const [menu, setMenu] = useState<'home' | 'rules' | null>(null);
   useGuessChime(view);
   useChaosSting(view);
 
@@ -68,7 +68,7 @@ export function DoodleGame({ lobby }: { lobby: LobbyState }) {
   return (
     <div className={`doodle phase-${view.phase} ${chaosOn ? 'is-chaos' : ''}`}>
       <header className="doodle-hud">
-        <BarButton kind="wii" label="Leave game" onClick={() => setLeaving(true)} />
+        <BarButton kind="wii" label="HOME Menu" sound={sfx.homeOpen} onClick={() => setMenu('home')} />
         <div className="hud-round">
           Round <b>{view.round}</b> of {view.totalRounds}
         </div>
@@ -112,7 +112,20 @@ export function DoodleGame({ lobby }: { lobby: LobbyState }) {
         <Chat {...ctx} />
       </div>
 
-      {leaving && <LeaveDialog inGame onClose={() => setLeaving(false)} />}
+      {menu === 'home' && <HomeMenu players={lobby.players} inGame onClose={() => setMenu(null)} onRules={() => setMenu('rules')} />}
+      {menu === 'rules' && (
+        <WiiDialog
+          title="How to Play"
+          onClose={() => setMenu(null)}
+          actions={
+            <Button tone="a" sound="plink" onClick={() => setMenu(null)}>
+              OK
+            </Button>
+          }
+        >
+          <DoodleRules lobby={lobby} />
+        </WiiDialog>
+      )}
     </div>
   );
 }

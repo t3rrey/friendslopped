@@ -203,6 +203,36 @@ body:has(.theme-wii) { background: #e4e7ea; }
 .channel-kick:hover { transform: scale(1.12); color: #e04a3a; border-color: #f06a5a; }
 @keyframes channel-in { from { transform: scale(0.7); opacity: 0; } }
 
+/* Passer-by Miis in empty slots: walk in, pause to look around, walk out, then a long gap. */
+.wander {
+  position: absolute; inset: 0;
+  display: flex; align-items: flex-end; justify-content: center;
+  transform: translateX(-100%);
+  animation: wander var(--wander-time, 15s) var(--wander-delay, 0s) infinite var(--wander-dir, normal) both;
+}
+.channel-empty .wander .mii {
+  height: 72%; width: auto; margin: 0 0 -6%;
+  filter: saturate(0.45) opacity(0.6);
+  transform-origin: 50% 100%;
+  animation: waddle 0.42s ease-in-out infinite alternate;
+}
+@keyframes wander {
+  0% { transform: translateX(-100%); animation-timing-function: cubic-bezier(0.3, 0, 0.6, 1); }
+  11% { transform: translateX(-6%); }
+  /* Stops and looks one way, then the other. */
+  13% { transform: translateX(-6%) scaleX(-1); }
+  18% { transform: translateX(-6%) scaleX(-1); }
+  20% { transform: translateX(-6%); animation-timing-function: cubic-bezier(0.4, 0, 0.7, 1); }
+  32%, 100% { transform: translateX(100%); }
+}
+@keyframes waddle {
+  from { transform: rotate(-4deg) translateY(0); }
+  to { transform: rotate(4deg) translateY(-3%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wander { display: none; }
+}
+
 /* Warm-up pad under the grid. */
 .warmup-pad {
   display: grid; grid-template-columns: minmax(0, 260px) 1fr; gap: 20px; align-items: center;
@@ -298,8 +328,7 @@ body:has(.theme-wii) { background: #e4e7ea; }
 .wii-words { flex-direction: column; align-items: stretch; padding: 8px 10px 8px 12px; }
 .wii-words textarea { resize: vertical; min-height: 40px; padding: 8px 12px; font-size: 15px; }
 .wii-words-list { font-size: 13px; color: var(--wii-sub); }
-.wii-preview .start-box { margin-top: 2px; }
-.wii-preview .wii-start { width: 100%; }
+.wii-preview .hint { margin: 0; text-align: center; font-weight: 700; }
 
 /* ---- the Wii Menu bar ------------------------------------------------------ */
 
@@ -307,7 +336,8 @@ body:has(.theme-wii) { background: #e4e7ea; }
   --edge: clamp(12px, 2.5vw, 28px);
   position: sticky; bottom: 0; z-index: 5;
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-  min-height: 136px; margin: auto calc(-1 * var(--edge)) calc(-1 * var(--edge));
+  /* Full bleed, edge to edge like the real bar, whatever the lobby's width. */
+  min-height: 136px; margin: auto calc(50% - 50vw) calc(-1 * var(--edge));
   padding: 30px clamp(18px, 4vw, 54px) 16px;
 }
 .wii-bar-shape { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 -6px 12px rgba(40, 60, 80, 0.1)); }
@@ -361,6 +391,99 @@ body:has(.theme-wii) { background: #e4e7ea; }
   clip-path: polygon(0 0, 68% 0, 100% 26%, 100% 100%, 0 100%);
 }
 .wii-count { font-weight: 800; color: var(--wii-sub); }
+
+/* Right of the bar: Start (or a waiting note) beside the Message Board button. */
+.bar-right { display: flex; align-items: center; gap: clamp(12px, 2vw, 26px); }
+.bar-right .wii-start { min-width: 170px; }
+.bar-right .wii-start:not(:disabled) { animation: start-glow 2.4s ease-in-out infinite; }
+@keyframes start-glow { 50% { box-shadow: 0 0 0 3px var(--wii-blue), 0 0 0 9px rgba(52, 191, 237, 0.22), 0 6px 16px rgba(20, 120, 170, 0.35); } }
+.bar-waiting { margin: 0; padding: 8px 18px; border-radius: 999px; background: #fff; border: 2px solid var(--wii-line); font-weight: 800; color: var(--wii-sub); white-space: nowrap; }
+
+/* ---- channel opening: the screen zooms out of its tile, like launching a channel ---- */
+
+.wii-lobby, .doodle { animation: channel-open 560ms cubic-bezier(0.2, 0.9, 0.3, 1.04) backwards; }
+@keyframes channel-open {
+  from { transform: scale(0.86); opacity: 0; filter: brightness(1.35) blur(3px); }
+  60% { filter: brightness(1.08) blur(0); }
+}
+
+/* ---- HOME Menu ------------------------------------------------------------------ */
+
+/* The overlay covers the whole screen; the mute button lives outside its layer, so hide it. */
+body:has(.home-menu) .mute { visibility: hidden; }
+.home-menu {
+  position: fixed; inset: 0; z-index: 80;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  background: rgba(16, 22, 32, 0.62); backdrop-filter: blur(6px);
+  animation: wii-fade 220ms ease-out;
+}
+.home-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  min-height: 92px; padding: 10px max(4vw, 18px);
+  background: linear-gradient(180deg, rgba(8, 12, 20, 0.92), rgba(28, 36, 48, 0.82));
+  border-bottom: 3px solid var(--wii-blue);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  animation: home-drop 320ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+}
+.home-top h2 { margin: 0; font-size: clamp(26px, 3.4vw, 36px); font-weight: 800; color: #fff; letter-spacing: 0.01em; }
+.home-close {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 22px;
+  border-radius: 999px; border: 2px solid rgba(255, 255, 255, 0.55); background: rgba(255, 255, 255, 0.1);
+  color: #fff; font: 800 18px var(--display);
+  transition: border-color 150ms, box-shadow 150ms, transform 150ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.home-close:hover, .home-close:focus-visible { outline: none; border-color: var(--wii-blue); box-shadow: 0 0 0 5px rgba(52, 191, 237, 0.35); transform: scale(1.05); }
+
+.home-middle { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(18px, 4vw, 48px); padding: 24px 18px; }
+.home-big {
+  width: min(320px, 82vw); min-height: 118px; padding: 12px 20px;
+  border-radius: 30px; border: 4px solid #fff;
+  background: linear-gradient(180deg, #ffffff 0%, #f4f5f7 55%, #e2e5e9 100%);
+  box-shadow: 0 0 0 3px #b9bec4, 0 14px 34px rgba(0, 0, 0, 0.4);
+  color: var(--wii-text); font: 800 clamp(26px, 3vw, 32px) var(--display);
+  animation: home-pop 380ms cubic-bezier(0.3, 1.5, 0.5, 1) 80ms both;
+  transition: transform 180ms cubic-bezier(0.3, 1.6, 0.5, 1), box-shadow 180ms;
+}
+.home-big + .home-big { animation-delay: 140ms; }
+.home-big:hover, .home-big:focus-visible { outline: none; transform: scale(1.06); box-shadow: 0 0 0 3px var(--wii-blue), 0 0 0 10px rgba(52, 191, 237, 0.35), 0 18px 40px rgba(0, 0, 0, 0.45); }
+.home-big:active { transform: scale(0.98); }
+.home-confirm {
+  width: min(560px, 100%); padding: 24px 28px; border-radius: 30px; text-align: center;
+  background: linear-gradient(180deg, #ffffff, #f1f2f4); border: 3px solid #fff;
+  box-shadow: 0 0 0 3px var(--wii-blue), 0 26px 60px rgba(0, 0, 0, 0.4);
+  animation: wii-dialog-in 300ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.home-confirm p { margin: 6px 0; font-size: 22px; font-weight: 800; }
+.home-confirm small { display: block; font-weight: 700; color: var(--wii-sub); }
+.home-confirm-actions { display: flex; justify-content: center; gap: 18px; margin-top: 20px; }
+.home-confirm-actions .btn { min-width: 150px; }
+
+.home-bottom {
+  padding: 30px max(4vw, 18px) 22px;
+  background: linear-gradient(180deg, #f1f2f4, #dfe2e6);
+  border-top: 3px solid var(--wii-blue); border-radius: 50% 50% 0 0 / 34px 34px 0 0;
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.25);
+  animation: home-rise 340ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+}
+.home-remotes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; }
+.home-remotes li {
+  display: grid; grid-template-columns: 40px auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center;
+  padding: 5px 14px 5px 5px; border-radius: 18px; background: #fff; border: 2px solid var(--wii-line);
+}
+.home-remotes .mii { grid-row: 1 / 3; width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(180deg, #eef7fb, #d6ecf6); }
+.home-remote-name { max-width: 9em; font-weight: 800; font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-battery { display: inline-flex; gap: 2px; }
+.home-battery i { width: 9px; height: 11px; border-radius: 2px; background: #d5d9de; }
+.home-battery i.on { background: var(--wii-blue); }
+.home-remote-away { opacity: 0.7; }
+.home-remote-away .home-battery i.on { background: #f06a5a; }
+@keyframes home-drop { from { transform: translateY(-100%); } }
+@keyframes home-rise { from { transform: translateY(100%); } }
+@keyframes home-pop { from { transform: scale(0.6); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wii-lobby, .doodle, .home-top, .home-bottom, .home-big, .home-confirm, .chaos-icon, .bar-right .wii-start:not(:disabled) { animation: none; }
+}
 
 /* ---- dialogs ------------------------------------------------------------------- */
 
@@ -496,6 +619,11 @@ body:has(.theme-wii) { background: #e4e7ea; }
 .chaos-banner strong { display: block; font-size: 18px; line-height: 1.15; }
 .chaos-banner p { margin: 1px 0 0; font-size: 13.5px; text-wrap: pretty; }
 @keyframes chaos-bar-in { from { opacity: 0; transform: translateY(-8px); } }
+/* The glossy badge art is its own white tile, so the icon box drops its tile and grows. */
+.chaos-art { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(104, 70, 7, 0.22)); user-select: none; }
+.chaos-icon:has(.chaos-art) { width: 52px; height: 52px; background: none; box-shadow: none; }
+.chaos-banner.chaos-blindfold .chaos-icon:has(.chaos-art) { background: none; }
+.chaos-reel-strip span .chaos-art { width: 64px; height: 64px; }
 @keyframes chaos-icon-in { from { opacity: 0; transform: scale(0.25); filter: blur(4px); } }
 
 /* Idle personality for a few challenges, once the entrance has settled. */
@@ -798,6 +926,15 @@ body:has(.theme-wii) { background: #e4e7ea; }
   .wii-clock { margin-top: -40px; }
   .wii-date { margin-top: 8px; font-size: 16px; }
   .wii-bar-extras { flex-direction: column; gap: 4px; }
+  .bar-right .bar-btn-mail { display: none; }
+  .bar-right .wii-start { min-width: 0; min-height: 50px; padding: 8px 22px; font-size: 19px; }
+  .bar-waiting { padding: 6px 12px; font-size: 14px; }
+  .home-top { min-height: 72px; }
+  .home-big { min-height: 88px; }
+}
+@media (max-width: 420px) {
+  .bar-right .wii-start { padding: 6px 16px; font-size: 17px; }
+  .sd-card { padding: 6px 12px 6px 8px; }
 }
 
 /* ==========================================================================

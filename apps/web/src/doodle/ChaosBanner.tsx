@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { CHAOS_CHALLENGES, MEMORY_PEEK_MS, type ChaosChallenge, type DoodleView } from '@friendslopped/doodle';
 import { getState, useSecondsUntil } from '../net.ts';
+import { ChaosArt } from './chaosArt.tsx';
 
 /** Height of one icon in the reveal reel; keep in step with `.chaos-reel` in wii.css. */
 const REEL_ITEM_PX = 72;
@@ -14,7 +15,9 @@ export function ChaosBanner({ view }: { view: DoodleView }) {
   return (
     // Keyed by turn so the entrance plays once per challenge.
     <section key={view.turnId} className={`chaos-banner chaos-${challenge.id}`} aria-label={`Chaos challenge: ${challenge.name}`}>
-      <span className="chaos-icon" aria-hidden="true">{challenge.icon}</span>
+      <span className="chaos-icon" aria-hidden="true">
+        <ChaosArt challenge={challenge} />
+      </span>
       <div className="chaos-banner-text">
         <small>{isDrawer ? 'Your chaos challenge' : 'Chaos challenge'}</small>
         <strong>{challenge.name}</strong>
@@ -69,7 +72,9 @@ export function ChaosReveal({ challenge, turnId, isDrawer }: { challenge: ChaosC
       <div className="chaos-reel" aria-hidden="true">
         <div className="chaos-reel-strip" style={style}>
           {items.map((c, i) => (
-            <span key={i}>{c.icon}</span>
+            <span key={i}>
+              <ChaosArt challenge={c} />
+            </span>
           ))}
         </div>
       </div>
