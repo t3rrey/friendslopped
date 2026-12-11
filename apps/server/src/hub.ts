@@ -14,6 +14,7 @@ import {
   dehydrate,
   hydrate,
   removePlayer,
+  restorePlayer,
   startError,
   stateFor,
   summaryOf,
@@ -64,7 +65,7 @@ export class Hub {
     private now: () => number = Date.now,
   ) {
     bus.onMessage((channel, msg) => this.onBus(channel, msg));
-    void bus.subscribe('lobbies');
+    void bus.subscribe('lobbies').catch(logError);
   }
 
   /** Starts the timers that run games and keep connection leases alive. Tests call tick() themselves. */
@@ -83,32 +84,76 @@ export class Hub {
 
   // ---- connection lifecycle ------------------------------------------------
 
-  /** Returns the id of the session the connection is bound to. */
-  async hello(conn: Connection, msg: Extract<ClientMessage, { type: 'hello' }>): Promise<string> {
-    let s = msg.sessionToken ? await this.store.getSessionByToken(msg.sessionToken) : null;
-    s ??= { id: randomUUID(), token: randomBytes(18).toString('base64url'), name: '', lobbyCode: null };
-    s.name = cleanName(msg.name) || s.name || `Player ${s.id.slice(0, 3).toUpperCase()}`;
-
-    let entry = this.local.get(s.id);
+  private async bindConn(sessionId: string, conn: Connection) {
+    let entry = this.local.get(sessionId);
     if (!entry) {
-      this.local.set(s.id, (entry = { conns: new Map() }));
-      await this.bus.subscribe(sessionChannel(s.id));
+      this.local.set(sessionId, (entry = { conns: new Map() }));
+      await this.bus.subscribe(sessionChannel(sessionId));
     }
     const connId = randomUUID();
     entry.conns.set(conn, connId);
-    await Promise.all([this.store.putSession(s), this.store.touch([{ sessionId: s.id, connId }], this.now() + LEASE_MS)]);
+    await this.store.touch([{ sessionId, connId }], this.now() + LEASE_MS);
+  }
+
+  private async unbindConn(sessionId: string, conn: Connection): Promise<boolean> {
+    const entry = this.local.get(sessionId);
+    const connId = entry?.conns.get(conn);
+    if (!entry || !connId) return false;
+    entry.conns.delete(conn);
+    if (entry.conns.size === 0) {
+      this.local.delete(sessionId);
+      await this.bus.unsubscribe(sessionChannel(sessionId)).catch(logError);
+    }
+    await this.store.drop(sessionId, connId).catch(logError);
+    return true;
+  }
+
+  /** Returns the id of the session the connection is bound to. */
+  async hello(conn: Connection, msg: Extract<ClientMessage, { type: 'hello' }>): Promise<string> {
+    let s = msg.sessionToken ? await this.store.getSessionByToken(msg.sessionToken) : null;
+    let resumeCode: string | null = null;
+    if (!s && msg.rejoinToken) {
+      const candidate = await this.store.getSessionByToken(msg.rejoinToken);
+      const requestedName = cleanName(msg.name);
+      const samePlayer = !requestedName || playerKey(requestedName) === playerKey(candidate?.name ?? '');
+      if (candidate && samePlayer) {
+        const [present] = await this.store.isPresent([candidate.id], this.now());
+        const code = candidate.lobbyCode ?? candidate.lastLobbyCode ?? (msg.rejoinCode ? String(msg.rejoinCode).trim().toUpperCase() : null);
+        if (!present && code) {
+          const rec = await this.store.getLobby(code);
+          if (rec && (rec.playerIds.includes(candidate.id) || (rec.game && rec.dropped?.[candidate.id]))) {
+            s = candidate;
+            resumeCode = code;
+          }
+        }
+      }
+    }
+    s ??= { id: randomUUID(), token: randomBytes(18).toString('base64url'), name: '', lobbyCode: null, lastLobbyCode: null };
+    s.name = cleanName(msg.name) || s.name || `Player ${s.id.slice(0, 3).toUpperCase()}`;
+
+    await Promise.all([this.store.putSession(s), this.bindConn(s.id, conn)]);
 
     conn.send({ type: 'welcome', playerId: s.id, sessionToken: s.token, name: s.name, games: [...GAMES.values()].map((g) => g.info) });
-    const { id, name, lobbyCode } = s;
-    const rejoined = lobbyCode
-      ? await this.mutateLobby(lobbyCode, (lobby) => {
-          lobby.names[id] = name;
-          lobby.connected[id] = true;
-          delete lobby.awaySince[id];
+    const { id, name } = s;
+    const targetCode = s.lobbyCode ?? resumeCode ?? s.lastLobbyCode ?? null;
+    const rejoined = targetCode
+      ? await this.mutateLobby(targetCode, (lobby) => {
+          if (lobby.playerIds.includes(id)) {
+            if (!lobby.game) lobby.names[id] = name;
+            lobby.connected[id] = true;
+            delete lobby.awaySince[id];
+            return;
+          }
+          if (lobby.game && lobby.dropped[id] && restorePlayer(lobby, id)) return;
+          return false;
         })
       : false;
-    if (!rejoined) {
-      if (lobbyCode) await this.store.putSession({ ...s, lobbyCode: null });
+    if (rejoined && targetCode) {
+      if (s.lobbyCode !== targetCode || s.lastLobbyCode !== targetCode) {
+        await this.store.putSession({ ...s, lobbyCode: targetCode, lastLobbyCode: targetCode });
+      }
+    } else {
+      if (s.lobbyCode || s.lastLobbyCode) await this.store.putSession({ ...s, lobbyCode: null, lastLobbyCode: null });
       conn.send({ type: 'lobby', lobby: null, serverNow: this.now() });
       conn.send({ type: 'lobbies', lobbies: await this.store.listPublic() });
     }
@@ -116,15 +161,7 @@ export class Hub {
   }
 
   async disconnect(sessionId: string, conn: Connection) {
-    const entry = this.local.get(sessionId);
-    const connId = entry?.conns.get(conn);
-    if (!entry || !connId) return;
-    entry.conns.delete(conn);
-    if (entry.conns.size === 0) {
-      this.local.delete(sessionId);
-      await this.bus.unsubscribe(sessionChannel(sessionId));
-    }
-    await this.store.drop(sessionId, connId);
+    if (!(await this.unbindConn(sessionId, conn))) return;
     const timer = setTimeout(() => void this.checkAway(sessionId).catch(logError), AWAY_DEBOUNCE_MS);
     timer.unref?.();
   }
@@ -162,6 +199,7 @@ export class Hub {
 
   private async housekeep(code: string) {
     const abandoned: string[] = [];
+    let keepSeat = false;
     await this.store.locked([code], async () => {
       const now = this.now();
       const rec = await this.store.getLobby(code);
@@ -178,13 +216,15 @@ export class Hub {
         changed = true;
       });
 
-      const grace = lobby.game && !lobby.game.isOver() ? PLAYING_GRACE_MS : WAITING_GRACE_MS;
+      const inGame = Boolean(lobby.game && !lobby.game.isOver());
+      keepSeat = inGame;
+      const grace = inGame ? PLAYING_GRACE_MS : WAITING_GRACE_MS;
       for (const id of [...lobby.playerIds]) {
         const since = lobby.awaySince[id];
         if (since === undefined || now - since < grace) continue;
         abandoned.push(id);
         changed = true;
-        if (!removePlayer(lobby, id, now)) {
+        if (!removePlayer(lobby, id, now, { keepSeat: inGame })) {
           await this.deleteLobby(lobby);
           return;
         }
@@ -195,13 +235,14 @@ export class Hub {
     });
     for (const id of abandoned) {
       const s = await this.store.getSession(id);
-      if (s?.lobbyCode === code) await this.store.putSession({ ...s, lobbyCode: null });
+      if (s?.lobbyCode === code) await this.store.putSession({ ...s, lobbyCode: null, lastLobbyCode: keepSeat ? code : null });
     }
   }
 
   // ---- messages ------------------------------------------------------------
 
-  async handle(sessionId: string, msg: ClientMessage, conn: Connection) {
+  /** Handles a client message. Returns a new sessionId if the connection was rebound to a reclaimed seat. */
+  async handle(sessionId: string, msg: ClientMessage, conn: Connection): Promise<string | void> {
     const s = await this.store.getSession(sessionId);
     if (!s) return;
     const fail = (message: string) => conn.send({ type: 'error', message });
@@ -213,6 +254,7 @@ export class Hub {
 
     switch (msg.type) {
       case 'hello':
+      case 'ping':
         return;
       case 'setName': {
         const name = cleanName(msg.name);
@@ -249,6 +291,7 @@ export class Hub {
               colors: {},
               connected: {},
               awaySince: {},
+              dropped: {},
               config: def.defaultConfig(),
               game: null,
               matchId: null,
@@ -256,7 +299,7 @@ export class Hub {
               listed: null,
             };
             addPlayer(lobby, s.id, s.name);
-            await this.store.putSession({ ...s, lobbyCode: code });
+            await this.store.putSession({ ...s, lobbyCode: code, lastLobbyCode: code });
             await this.commit(lobby);
             return true;
           });
@@ -266,18 +309,104 @@ export class Hub {
       case 'joinLobby': {
         const code = String(msg.code).trim().toUpperCase();
         if (s.lobbyCode === code) return;
+        let reboundId: string | undefined;
         await this.store.locked([code, ...(s.lobbyCode ? [s.lobbyCode] : [])], async () => {
           const rec = await this.store.getLobby(code);
           const target = rec && hydrate(rec);
           if (!target) return fail('No lobby with that code.');
-          if (target.game) return fail('That game is already in progress.');
-          if (target.playerIds.length >= target.def.info.maxPlayers) return fail('That lobby is full.');
+
+          const now = this.now();
+          const present = await this.store.isPresent(target.playerIds, now);
+          const reclaimable: { id: string; name: string; color: number; dropped: boolean }[] = [];
+          target.playerIds.forEach((pid, i) => {
+            if (!present[i] && pid !== s.id) {
+              reclaimable.push({ id: pid, name: target.names[pid] ?? '?', color: target.colors[pid] ?? 0, dropped: false });
+            }
+          });
+          if (target.game) {
+            for (const [pid, info] of Object.entries(target.dropped)) {
+              if (!target.playerIds.includes(pid)) {
+                reclaimable.push({ id: pid, name: info.name, color: info.color, dropped: true });
+              }
+            }
+          }
+
+          const sendRejoinOptions = () =>
+            conn.send({
+              type: 'rejoinOptions',
+              code: target.code,
+              lobbyName: target.name,
+              gameId: target.def.info.id,
+              players: reclaimable.map(({ id, name, color }) => ({ id, name, color })),
+            });
+
+          const reclaim = async (seat: (typeof reclaimable)[number]) => {
+            if (s.lobbyCode) await this.leaveLocked(s);
+            if (seat.dropped) {
+              if (!restorePlayer(target, seat.id)) return fail('That seat is no longer available.');
+            } else {
+              target.connected[seat.id] = true;
+              delete target.awaySince[seat.id];
+            }
+            let oldSession = await this.store.getSession(seat.id);
+            oldSession ??= {
+              id: seat.id,
+              token: randomBytes(18).toString('base64url'),
+              name: target.names[seat.id] ?? seat.name,
+              lobbyCode: code,
+              lastLobbyCode: code,
+            };
+            oldSession.lobbyCode = code;
+            oldSession.lastLobbyCode = code;
+            if (!target.game) oldSession.name = target.names[seat.id] ?? oldSession.name;
+            if (seat.id !== s.id) {
+              await this.unbindConn(s.id, conn);
+              await this.bindConn(seat.id, conn);
+              reboundId = seat.id;
+            }
+            await this.store.putSession(oldSession);
+            conn.send({
+              type: 'welcome',
+              playerId: oldSession.id,
+              sessionToken: oldSession.token,
+              name: oldSession.name,
+              games: [...GAMES.values()].map((g) => g.info),
+            });
+            await this.commit(target);
+          };
+
+          if (msg.reclaimPlayerId) {
+            const seat = reclaimable.find((r) => r.id === msg.reclaimPlayerId);
+            if (!seat) {
+              return fail(
+                target.playerIds.includes(msg.reclaimPlayerId)
+                  ? 'That player is already back in the game.'
+                  : 'That seat is no longer available.',
+              );
+            }
+            return reclaim(seat);
+          }
+
+          if (target.game) {
+            if (reclaimable.length === 0) return fail('That game is already in progress.');
+            const matches = reclaimable.filter((r) => playerKey(r.name) === playerKey(s.name));
+            if (matches.length === 1) return reclaim(matches[0]!);
+            return sendRejoinOptions();
+          }
+
+          const nameMatches = reclaimable.filter((r) => playerKey(r.name) === playerKey(s.name));
+          if (nameMatches.length === 1) return reclaim(nameMatches[0]!);
+
+          if (target.playerIds.length >= target.def.info.maxPlayers) {
+            if (reclaimable.length > 0) return sendRejoinOptions();
+            return fail('That lobby is full.');
+          }
           if (s.lobbyCode) await this.leaveLocked(s);
           addPlayer(target, s.id, s.name);
-          await this.store.putSession({ ...s, lobbyCode: code });
+          await this.store.putSession({ ...s, lobbyCode: code, lastLobbyCode: code });
           await this.commit(target);
         });
-        return;
+        return reboundId;
       }
       case 'leaveLobby':
         if (s.lobbyCode) await this.leave(s);
@@ -317,6 +446,7 @@ export class Hub {
             modeId: lobby.modeId,
             now: this.now(),
           });
+          lobby.dropped = {};
           lobby.matchId = randomUUID();
           lobby.lastMatch = null;
         });
@@ -328,6 +458,7 @@ export class Hub {
           if (lobby.hostId !== s.id) return deny('Only the host can do that.');
           if (lobby.game && !lobby.game.isOver()) return deny('The game is still running.');
           lobby.game = null;
+          lobby.dropped = {};
         });
         return;
       }
@@ -427,12 +558,15 @@ export class Hub {
   private async leaveLocked(s: SessionRec, kicked = false) {
     const code = s.lobbyCode;
     s.lobbyCode = null;
+    s.lastLobbyCode = null;
     await this.store.putSession(s);
     await this.bus.publish(sessionChannel(s.id), { t: 'session', kicked });
     const rec = code ? await this.store.getLobby(code) : null;
     const lobby = rec && hydrate(rec);
     if (!lobby) return;
-    if (removePlayer(lobby, s.id, this.now())) await this.commit(lobby);
+    if (kicked) delete lobby.dropped[s.id];
+    const keepSeat = !kicked && Boolean(lobby.game && !lobby.game.isOver());
+    if (removePlayer(lobby, s.id, this.now(), { keepSeat })) await this.commit(lobby);
     else await this.deleteLobby(lobby);
   }
 

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { LobbyState } from '@friendslopped/shared';
-import { BRUSH_SIZES, PALETTE, CHAOS_INK_COLOUR, GIANT_BRUSH_SIZE, TINY_BRUSH_SIZE, type ChaosChallenge, type DoodlePlayerView, type DoodleView, type TurnEndReason } from '@friendslopped/doodle';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import type { LobbyPlayer, LobbyState } from '@friendslopped/shared';
+import { BRUSH_SIZES, PALETTE, CHAOS_INK_COLOUR, GIANT_BRUSH_SIZE, RAINBOW_COLOURS, STROKE_LIMIT, TINY_BRUSH_SIZE, rainbowColour, type ChaosChallenge, type DoodlePlayerView, type DoodleView, type TurnEndReason } from '@friendslopped/doodle';
 import { gameAction, send, useNet, useSecondsUntil } from '../net.ts';
 import { sfx } from '../sfx.ts';
-import { Button } from '../ui.tsx';
+import { Button, HudCode } from '../ui.tsx';
 import { DoodleRules } from './DoodleSettings.tsx';
 import { liveBoard } from './board.ts';
 import { Mii } from './Mii.tsx';
@@ -11,8 +11,8 @@ import { Sketchpad, type Brush, type Tool } from './Sketchpad.tsx';
 import { BarButton, HomeMenu, WiiDialog } from './wii.tsx';
 import { DrawingReactions } from './DrawingReactions.tsx';
 import { PlayerReaction } from './PlayerReaction.tsx';
-import { ChaosBanner } from './ChaosBanner.tsx';
-import { chaosBrush } from './chaos.ts';
+import { ChaosBanner, ChaosReveal } from './ChaosBanner.tsx';
+import { chaosBrush, chaosEffects } from './chaos.ts';
 
 const REASONS: Record<TurnEndReason, string> = {
   allGuessed: 'Everyone guessed it!',
@@ -31,17 +31,19 @@ export function DoodleGame({ lobby }: { lobby: LobbyState }) {
   const view = lobby.game as DoodleView;
   const me = useNet((s) => s.me)!;
   const isHost = lobby.hostId === me.id;
-  const colors = new Map(lobby.players.map((p) => [p.id, p.color]));
+  const lobbyPlayers = new Map(lobby.players.map((p) => [p.id, p]));
   const ctx: Ctx = {
     view,
     nameOf: (id) => view.players.find((p) => p.id === id)?.name ?? '?',
-    colorOf: (id) => colors.get(id) ?? view.players.find((p) => p.id === id)?.seat ?? 0,
+    colorOf: (id) => lobbyPlayers.get(id)?.color ?? view.players.find((p) => p.id === id)?.seat ?? 0,
   };
   const drawing = view.phase === 'draw' && view.drawerId === view.meId;
   const [selectedBrush, setBrush] = useState<Brush>({ tool: 'pen', color: 13, size: 10 });
   const brush = chaosBrush(selectedBrush, view.chaos);
+  const strokes = useStrokeBudget(view);
   const [menu, setMenu] = useState<'home' | 'rules' | null>(null);
   useGuessChime(view);
+  useChaosSting(view);
 
   useEffect(() => {
     if (!drawing) return;
@@ -55,8 +57,16 @@ export function DoodleGame({ lobby }: { lobby: LobbyState }) {
     return () => removeEventListener('keydown', onKey);
   }, [drawing]);
 
+  const chaosOn = view.chaos !== null && view.phase !== 'gameOver';
+  const outOfStrokes = drawing && strokes.left === 0;
+  const frameClass = [
+    'board-frame',
+    chaosOn && view.phase === 'draw' ? 'board-frame-chaos' : '',
+    drawing && view.chaos?.id === 'blindfold' && !outOfStrokes ? 'fx-blind' : '',
+  ].join(' ');
+
   return (
-    <div className={`doodle phase-${view.phase}`}>
+    <div className={`doodle phase-${view.phase} ${chaosOn ? 'is-chaos' : ''}`}>
       <header className="doodle-hud">
         <BarButton kind="wii" label="HOME Menu" sound={sfx.homeOpen} onClick={() => setMenu('home')} />
         <div className="hud-round">
@@ -64,24 +74,39 @@ export function DoodleGame({ lobby }: { lobby: LobbyState }) {
         </div>
         <WordHint view={view} />
         <Countdown view={view} />
-        {isHost && view.phase !== 'gameOver' ? (
-          <Button tone="z" size="sm" title="Host: skip the rest of this phase" onClick={() => gameAction({ type: 'advance' })}>
-            Skip ▶▶
-          </Button>
-        ) : (
-          <span />
-        )}
+        <div className="doodle-hud-right">
+          <HudCode code={lobby.code} />
+          {isHost && view.phase !== 'gameOver' && (
+            <Button tone="z" size="sm" title="Host: skip the rest of this phase" onClick={() => gameAction({ type: 'advance' })}>
+              Skip ▶▶
+            </Button>
+          )}
+        </div>
       </header>
 
       <div className="doodle-body">
-        <PlayerList {...ctx} />
+        <PlayerList {...ctx} lobbyPlayers={lobbyPlayers} />
         <main className="doodle-stage">
           <ChaosBanner view={view} />
-          <div className="board-frame">
-            <Sketchpad source={liveBoard} brush={drawing ? brush : null} />
+          <div className={frameClass}>
+            <Sketchpad
+              source={liveBoard}
+              brush={drawing && !outOfStrokes ? brush : null}
+              effects={drawing ? chaosEffects(view.chaos) : undefined}
+              onStroke={drawing ? strokes.spend : undefined}
+            />
             <Overlay {...ctx} isHost={isHost} />
+            {outOfStrokes && (
+              <p className="board-toast" role="status">
+                <span aria-hidden="true">🔟</span> Out of strokes! Hope they guess it.
+              </p>
+            )}
           </div>
-          {drawing ? <Toolbar brush={brush} setBrush={setBrush} chaos={view.chaos} /> : <p className="stage-caption">{caption(ctx)}</p>}
+          {drawing ? (
+            <Toolbar brush={brush} setBrush={setBrush} chaos={view.chaos} strokesLeft={strokes.left} />
+          ) : (
+            <p className="stage-caption">{caption(ctx)}</p>
+          )}
           <DrawingReactions view={view} />
         </main>
         <Chat {...ctx} />
@@ -112,6 +137,31 @@ function useGuessChime(view: DoodleView) {
     if (guessed > prev.current) sfx.chime();
     prev.current = guessed;
   }, [guessed]);
+}
+
+/** The reel ticks and lands as a chaos turn is revealed. */
+function useChaosSting(view: DoodleView) {
+  const turn = view.chaos && view.phase !== 'gameOver' ? view.turnId : null;
+  const prev = useRef<number | null>(null);
+  useEffect(() => {
+    if (turn !== null && turn !== prev.current) sfx.chaosReel();
+    prev.current = turn;
+  }, [turn]);
+}
+
+/**
+ * Ten Strokes: the drawer's own count runs ahead of the server's, which only
+ * arrives with lobby updates. Take whichever is lower; a reload falls back to the server's.
+ */
+function useStrokeBudget(view: DoodleView) {
+  const [spent, setSpent] = useState({ turn: -1, used: 0 });
+  const used = spent.turn === view.turnId ? spent.used : 0;
+  const left = view.strokesLeft === null ? null : Math.max(0, Math.min(view.strokesLeft, STROKE_LIMIT - used));
+  const spend = () => {
+    if (left === null) return;
+    setSpent((s) => ({ turn: view.turnId, used: (s.turn === view.turnId ? s.used : 0) + 1 }));
+  };
+  return { left, spend };
 }
 
 function caption({ view, nameOf }: Ctx) {
@@ -173,33 +223,46 @@ function Countdown({ view }: { view: DoodleView }) {
   );
 }
 
-function PlayerList({ view, colorOf }: Ctx) {
+function PlayerList({ view, colorOf, lobbyPlayers }: Ctx & { lobbyPlayers: Map<string, LobbyPlayer> }) {
   const ranked = [...view.players].sort((a, b) => b.score - a.score || a.seat - b.seat);
   const rank = (p: DoodlePlayerView) => ranked.findIndex((q) => q.score === p.score) + 1;
   return (
     <aside className="doodle-players">
       <ol>
-        {view.players.map((p) => (
-          <li
-            key={p.id}
-            className={`mii-row ${p.guessed ? 'mii-row-guessed' : ''} ${p.id === view.meId ? 'mii-row-me' : ''} ${p.gone ? 'mii-row-gone' : ''} ${
-              p.id === view.drawerId && view.phase !== 'gameOver' ? 'mii-row-drawing' : ''
-            }`}
-          >
-            <span className="mii-rank">#{rank(p)}</span>
-            <Mii seed={p.id} color={colorOf(p.id)} />
-            <span className="mii-info">
-              <b>{p.name}</b>
-              <small>
-                {p.score} pts{p.id === view.meId && <em> · you</em>}
-              </small>
-            </span>
-            {p.id === view.drawerId && view.phase !== 'gameOver' && <PencilIcon />}
-            {p.reaction && view.phase !== 'gameOver' && (
-              <PlayerReaction key={p.reaction.id} reaction={p.reaction} name={p.name} />
-            )}
-          </li>
-        ))}
+        {view.players.map((p) => {
+          const away = p.gone || lobbyPlayers.get(p.id)?.connected === false;
+          return (
+            <li
+              key={p.id}
+              className={`mii-row ${p.guessed ? 'mii-row-guessed' : ''} ${p.id === view.meId ? 'mii-row-me' : ''} ${away ? 'mii-row-gone' : ''} ${
+                p.id === view.drawerId && view.phase !== 'gameOver' ? 'mii-row-drawing' : ''
+              }`}
+            >
+              <span className="mii-rank">#{rank(p)}</span>
+              <Mii seed={p.id} color={colorOf(p.id)} />
+              <span className="mii-info">
+                <b>{p.name}</b>
+                <small>
+                  {p.score} pts{p.id === view.meId && <em> · you</em>}
+                  {away && <span className="mii-away"> · away</span>}
+                </small>
+              </span>
+              {p.id === view.drawerId && view.phase !== 'gameOver' && (
+                <span className="mii-drawing">
+                  {view.chaos && (
+                    <span className="mii-chaos" title={`Chaos: ${view.chaos.name}`} key={view.turnId}>
+                      {view.chaos.icon}
+                    </span>
+                  )}
+                  <PencilIcon />
+                </span>
+              )}
+              {p.reaction && view.phase !== 'gameOver' && (
+                <PlayerReaction key={p.reaction.id} reaction={p.reaction} name={p.name} />
+              )}
+            </li>
+          );
+        })}
       </ol>
     </aside>
   );
@@ -208,17 +271,26 @@ function PlayerList({ view, colorOf }: Ctx) {
 function Overlay({ view, nameOf, colorOf, isHost }: Ctx & { isHost: boolean }) {
   const isDrawer = view.drawerId === view.meId;
   let body: ReactNode = null;
+  const reveal = view.chaos && view.phase === 'choose' && (
+    <ChaosReveal challenge={view.chaos} turnId={view.turnId} isDrawer={isDrawer} />
+  );
   if (view.phase === 'choose') {
     body = isDrawer ? (
       <>
-        <h2>Choose a word</h2>
-        <div className="word-choices">
+        {reveal}
+        <h2 className={reveal ? 'after-reveal' : ''}>Choose a word</h2>
+        <div className={`word-choices ${reveal ? 'after-reveal' : ''}`}>
           {view.choices?.map((w, i) => (
             <Button key={w} tone="a" size="lg" sound="plink" onClick={() => gameAction({ type: 'choose', index: i })}>
               {w}
             </Button>
           ))}
         </div>
+      </>
+    ) : reveal ? (
+      <>
+        {reveal}
+        <h2 className="after-reveal">{nameOf(view.drawerId)} is choosing a word…</h2>
       </>
     ) : (
       <>
@@ -231,6 +303,11 @@ function Overlay({ view, nameOf, colorOf, isHost }: Ctx & { isHost: boolean }) {
     body = (
       <>
         <p className="overlay-kicker">{REASONS[view.turnResult.reason]}</p>
+        {view.chaos && (
+          <p className={`chaos-tag chaos-${view.chaos.id}`}>
+            <span aria-hidden="true">{view.chaos.icon}</span> {view.chaos.name} challenge
+          </p>
+        )}
         {view.turnResult.word ? (
           <h2>
             The word was <span className="reveal-word">{view.turnResult.word}</span>
@@ -302,9 +379,20 @@ function Podium({ view, colorOf, isHost }: Ctx & { isHost: boolean }) {
   );
 }
 
-function Toolbar({ brush, setBrush, chaos }: { brush: Brush; setBrush: (b: Brush) => void; chaos: ChaosChallenge | null }) {
+function Toolbar({
+  brush,
+  setBrush,
+  chaos,
+  strokesLeft,
+}: {
+  brush: Brush;
+  setBrush: (b: Brush) => void;
+  chaos: ChaosChallenge | null;
+  strokesLeft: number | null;
+}) {
   const lockedSize = chaos?.id === 'giantBrush' ? GIANT_BRUSH_SIZE : chaos?.id === 'tinyBrush' ? TINY_BRUSH_SIZE : null;
   const noErasing = chaos?.id === 'noErasing';
+  const rainbow = chaos?.id === 'rainbow';
   const pick = (patch: Partial<Brush>) => {
     sfx.pop();
     setBrush({ ...brush, ...patch });
@@ -315,7 +403,11 @@ function Toolbar({ brush, setBrush, chaos }: { brush: Brush; setBrush: (b: Brush
     </button>
   );
   return (
-    <div className="toolbar">
+    <div className={`toolbar ${chaos ? `toolbar-chaos-${chaos.id}` : ''} ${strokesLeft === 0 ? 'toolbar-spent' : ''}`}>
+      {strokesLeft !== null && <StrokePips left={strokesLeft} />}
+      {rainbow ? (
+        <RainbowStrip />
+      ) : (
       <div className="palette" role="radiogroup" aria-label="Colour">
         {PALETTE.map((hex, i) => (
           <button
@@ -331,6 +423,7 @@ function Toolbar({ brush, setBrush, chaos }: { brush: Brush; setBrush: (b: Brush
           />
         ))}
       </div>
+      )}
       <div className="sizes" role="radiogroup" aria-label="Brush size">
         {BRUSH_SIZES.map((size) => (
           <button
@@ -383,6 +476,33 @@ function Toolbar({ brush, setBrush, chaos }: { brush: Brush; setBrush: (b: Brush
           </svg>
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Ten Strokes: one pip per stroke, emptied as they're spent. */
+function StrokePips({ left }: { left: number }) {
+  return (
+    <div className={`stroke-pips ${left <= 3 ? 'stroke-pips-low' : ''}`} role="meter" aria-label="Strokes left" aria-valuemin={0} aria-valuemax={STROKE_LIMIT} aria-valuenow={left}>
+      <b>{left}</b>
+      <span className="pip-row" aria-hidden="true">
+        {Array.from({ length: STROKE_LIMIT }, (_, i) => (
+          <span key={i} className={`pip ${i < left ? 'pip-full' : ''}`} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/** Rainbow Brush: the colours roll forward on their own, with the next one lifted. */
+function RainbowStrip() {
+  const next = useSyncExternalStore(liveBoard.subscribe, () => rainbowColour((liveBoard.ops().at(-1)?.s ?? 0) + 1));
+  return (
+    <div className="rainbow-strip" aria-label={`Next colour: ${PALETTE[next]}`}>
+      <small>Next</small>
+      {RAINBOW_COLOURS.map((c) => (
+        <span key={c} className={`swatch rainbow-swatch ${c === next ? 'swatch-on' : ''}`} style={{ ['--swatch' as string]: PALETTE[c] }} />
+      ))}
     </div>
   );
 }

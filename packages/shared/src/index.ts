@@ -36,6 +36,14 @@ export interface LobbySummary {
   playerCount: number;
   maxPlayers: number;
   status: LobbyStatus;
+  /** Names of disconnected or dropped players whose seats can be reclaimed. */
+  rejoinableNames?: string[];
+}
+
+export interface RejoinSeat {
+  id: string;
+  name: string;
+  color: number;
 }
 
 export interface LobbyState<Config = unknown, GameView = unknown> {
@@ -58,11 +66,12 @@ export interface LobbyState<Config = unknown, GameView = unknown> {
 }
 
 export type ClientMessage =
-  | { type: 'hello'; name: string; sessionToken?: string }
+  | { type: 'hello'; name: string; sessionToken?: string; rejoinToken?: string; rejoinCode?: string }
+  | { type: 'ping' }
   | { type: 'setName'; name: string }
   | { type: 'listLobbies' }
   | { type: 'createLobby'; gameId: string; modeId: string; name: string; isPrivate: boolean }
-  | { type: 'joinLobby'; code: string }
+  | { type: 'joinLobby'; code: string; reclaimPlayerId?: string }
   | { type: 'leaveLobby' }
   | { type: 'updateLobby'; modeId?: string; config?: unknown; name?: string; isPrivate?: boolean }
   | { type: 'kick'; playerId: string }
@@ -73,8 +82,10 @@ export type ClientMessage =
 
 export type ServerMessage =
   | { type: 'welcome'; playerId: string; sessionToken: string; name: string; games: GameInfo[] }
+  | { type: 'pong'; serverNow: number }
   | { type: 'lobbies'; lobbies: LobbySummary[] }
   | { type: 'lobby'; lobby: LobbyState | null; serverNow: number }
+  | { type: 'rejoinOptions'; code: string; lobbyName: string; gameId: string; players: RejoinSeat[] }
   | { type: 'error'; message: string }
   | { type: 'kicked' }
   | { type: 'leaderboard'; board: LeaderboardData }

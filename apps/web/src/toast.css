@@ -293,6 +293,11 @@
 .ft-hud { align-items: center; }
 .ft-hud-left { display: flex; align-items: center; gap: 14px; color: var(--cream); text-shadow: 2px 2px 0 var(--ink); }
 .ft-hud-left .px-label { font-size: 13px; }
+.theme-toast .hud-code {
+  border: 0; border-radius: 0; box-shadow: var(--frame); margin: var(--px);
+  background: var(--cream); color: var(--ink); font-family: var(--pixel); font-size: 11px; padding: 6px 10px;
+}
+.theme-toast .hud-code b { color: var(--syrup); font-size: 13px; }
 .round-pips { display: flex; gap: 6px; }
 .round-pips i { width: 16px; height: 16px; background: rgba(255, 244, 220, 0.25); box-shadow: 0 0 0 3px var(--ink); }
 .round-pips i.pip-on { background: var(--butter); }

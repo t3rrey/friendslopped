@@ -447,6 +447,16 @@ export class MafiaGame {
     else this.advanceIfComplete(now);
   }
 
+  /** A player who previously left returned to the lobby (dead seats spectate as ghosts). */
+  playerRejoined(playerId: string): boolean {
+    const s = this.seat(playerId);
+    if (!s) return false;
+    if (this.phase !== 'gameOver') {
+      this.addLog('system', s.alive ? `${s.name} returned to the village.` : `${s.name} returned to watch as a ghost.`);
+    }
+    return true;
+  }
+
   // ---- views ---------------------------------------------------------------
 
   private canChat(s: Seat): ChatChannel[] {

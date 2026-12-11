@@ -132,9 +132,11 @@ class RedisStore implements Store {
 class RedisBus implements Bus {
   readonly sub: Redis;
   private handlers: ((channel: string, msg: BusMessage) => void)[] = [];
+  private subscribed = new Set<string>();
 
   constructor(private pub: Redis) {
-    this.sub = pub.duplicate();
+    // Subscriber connections must never fail queued commands with MaxRetriesPerRequestError.
+    this.sub = pub.duplicate({ maxRetriesPerRequest: null, enableOfflineQueue: true });
     this.sub.on('message', (channel: string, raw: string) => {
       const name = channel.slice(PREFIX.length);
       try {
@@ -144,24 +146,42 @@ class RedisBus implements Bus {
         console.error('[bus] bad message', err);
       }
     });
+    this.sub.on('ready', () => {
+      if (this.subscribed.size > 0) {
+        void this.sub.subscribe(...this.subscribed).catch((err: Error) => console.error('[bus] resubscribe', err.message));
+      }
+    });
     this.sub.on('error', (err: Error) => console.error('[bus]', err.message));
   }
   async publish(channel: string, msg: BusMessage) {
     await this.pub.publish(PREFIX + channel, JSON.stringify(msg));
   }
   async subscribe(channel: string) {
-    await this.sub.subscribe(PREFIX + channel);
+    const full = PREFIX + channel;
+    this.subscribed.add(full);
+    await this.sub.subscribe(full);
   }
   async unsubscribe(channel: string) {
-    await this.sub.unsubscribe(PREFIX + channel);
+    const full = PREFIX + channel;
+    this.subscribed.delete(full);
+    await this.sub.unsubscribe(full);
   }
   onMessage(handler: (channel: string, msg: BusMessage) => void) {
     this.handlers.push(handler);
   }
 }
 
+const TRANSIENT_REDIS_ERR = /READONLY|ECONNRESET|ETIMEDOUT|EPIPE|EAI_AGAIN/i;
+
 export function createRedisBackend(url: string): Backend {
-  const redis = new Redis(url, { maxRetriesPerRequest: 3, enableReadyCheck: false });
+  const redis = new Redis(url, {
+    maxRetriesPerRequest: 5,
+    enableReadyCheck: false,
+    keepAlive: 15_000,
+    connectTimeout: 10_000,
+    retryStrategy: (times) => Math.min(times * 200, 3_000),
+    reconnectOnError: (err) => TRANSIENT_REDIS_ERR.test(err.message),
+  });
   redis.on('error', (err: Error) => console.error('[redis]', err.message));
   const buses: RedisBus[] = [];
   return {

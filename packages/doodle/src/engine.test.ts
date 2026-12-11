@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cleanOp, DEFAULT_CONFIG, DoodleGame, normalizeConfig, normalizeWord, parseWords, validateConfig } from './engine.ts';
 import type { DoodleAction, DoodleConfig } from './types.ts';
 import { WORDS } from './words.ts';
-import { CHAOS_CHALLENGES, GIANT_BRUSH_SIZE, MEMORY_PEEK_MS, TINY_BRUSH_SIZE } from './chaos.ts';
+import { CHAOS_CHALLENGES, GIANT_BRUSH_SIZE, MEMORY_PEEK_MS, RAINBOW_COLOURS, STROKE_LIMIT, TINY_BRUSH_SIZE } from './chaos.ts';
 
 const host = { now: 0, isHost: true };
 const at = (now: number) => ({ now, isHost: false });
@@ -32,7 +32,7 @@ test('config is clamped and custom-only needs enough words', () => {
   assert.equal(normalizeConfig({ chaosRounds: 'true' }).chaosRounds, false);
 });
 
-function chaosGame(challenge: 0 | 1 | 2 | 3 | 4 | 5, config: Partial<DoodleConfig> = {}) {
+function chaosGame(challenge: number, config: Partial<DoodleConfig> = {}) {
   let calls = 0;
   return new DoodleGame({
     players: players(2),
@@ -181,10 +181,58 @@ test('speed-draw chaos halves the timer, hint intervals and scoring time scale',
   assert.equal(quick.view('p0').turnResult?.reason, 'timeUp');
 });
 
+test('rainbow chaos colours each stroke by its id and keeps the eraser', () => {
+  const g = chaosGame(7);
+  assert.equal(g.view('p0').chaos?.id, 'rainbow');
+  g.stream('p0', { type: 'draw', op: { ...line, s: 1, c: 13 } });
+  g.stream('p0', { type: 'draw', op: { ...line, s: 1, c: 21 } });
+  g.stream('p0', { type: 'draw', op: { ...line, s: 2, c: 13 } });
+  g.stream('p0', { type: 'draw', op: { ...line, s: 3, c: 0 } });
+  g.stream('p0', { type: 'draw', op: { k: 'fill', s: 9, c: 13, x: 20, y: 20 } });
+  const n = RAINBOW_COLOURS.length;
+  assert.deepEqual(g.view('p1').canvas.map((op) => op.c), [RAINBOW_COLOURS[1 % n], RAINBOW_COLOURS[1 % n], RAINBOW_COLOURS[2 % n], 0, RAINBOW_COLOURS[9 % n]]);
+});
+
+test('ten-strokes chaos stops new strokes on the server, and undo gives none back', () => {
+  const g = chaosGame(10);
+  assert.equal(g.view('p0').chaos?.id, 'strokeLimit');
+  assert.equal(g.view('p1').strokesLeft, STROKE_LIMIT);
+  // One stroke arrives in several pieces that share its id.
+  g.stream('p0', { type: 'draw', op: { ...line, s: 1 } });
+  g.stream('p0', { type: 'draw', op: { ...line, s: 1 } });
+  assert.equal(g.view('p1').strokesLeft, STROKE_LIMIT - 1);
+  // Undo frees stroke id 1 again, but redrawing it costs another stroke.
+  g.stream('p0', { type: 'undo' });
+  g.stream('p0', { type: 'draw', op: { ...line, s: 1 } });
+  assert.equal(g.view('p1').strokesLeft, STROKE_LIMIT - 2);
+  for (let s = 2; s <= STROKE_LIMIT - 1; s++) assert.equal(g.stream('p0', { type: 'draw', op: { ...line, s } })?.kind, 'op');
+  assert.equal(g.view('p1').strokesLeft, 0);
+  assert.equal(g.stream('p0', { type: 'draw', op: { ...line, s: STROKE_LIMIT - 1 } })?.kind, 'op', 'the last stroke can finish');
+  assert.equal(g.stream('p0', { type: 'draw', op: { ...line, s: 99 } }), null);
+  assert.equal(g.stream('p0', { type: 'draw', op: { k: 'fill', s: 100, c: 3, x: 5, y: 5 } }), null, 'fills count as strokes');
+  const restored = DoodleGame.restore(JSON.parse(JSON.stringify(g.snapshot())));
+  assert.equal(restored.stream('p0', { type: 'draw', op: { ...line, s: 101 } }), null, 'a reconnect keeps the count');
+  g.handle('p0', { type: 'advance' }, host);
+  g.handle('p0', { type: 'advance' }, host);
+  assert.equal(g.view('p1').strokesLeft, null);
+  for (let s = 1; s <= STROKE_LIMIT + 2; s++) assert.equal(g.stream('p1', { type: 'draw', op: { ...line, s } })?.kind, 'op');
+});
+
+test('client-side chaos challenges leave strokes untouched on the server', () => {
+  for (const [index, id] of [[6, 'upsideDown'], [8, 'blindfold'], [9, 'shakyHands']] as const) {
+    const g = chaosGame(index);
+    assert.equal(g.view('p0').chaos?.id, id);
+    g.stream('p0', { type: 'draw', op: { ...line, c: 3 } });
+    g.stream('p0', { type: 'draw', op: { k: 'fill', s: 2, c: 7, x: 20, y: 20 } });
+    assert.deepEqual(g.view('p1').canvas, [{ ...line, c: 3 }, { k: 'fill', s: 2, c: 7, x: 20, y: 20 }]);
+    assert.equal(g.view('p1').strokesLeft, null);
+  }
+});
+
 test('games saved before chaos restore as normal games', () => {
   const snapshot = JSON.parse(JSON.stringify(game().snapshot()));
   delete snapshot.config.chaosRounds;
-  for (const key of ['chaos', 'lastChaosId', 'roundChaos', 'chaosCounts', 'memoryHidesAt', 'memoryHidden']) delete snapshot[key];
+  for (const key of ['chaos', 'lastChaosId', 'roundChaos', 'chaosCounts', 'memoryHidesAt', 'memoryHidden', 'strokesUsed', 'openStroke']) delete snapshot[key];
   const restored = DoodleGame.restore(snapshot);
   assert.equal(restored.config.chaosRounds, false);
   assert.equal(restored.view('p0').chaos, null);
@@ -460,4 +508,19 @@ test('rating popups identify the voter, survive snapshots and only replay on a n
   copy.handle('p0', { type: 'advance' }, host);
   copy.handle('p0', { type: 'advance' }, host);
   assert.ok(copy.view('p0').players.every((p) => p.reaction === null), 'popups reset on the next drawing');
+});
+
+test('a player who left can rejoin with their score and keep guessing', () => {
+  const g = game(3);
+  draw(g);
+  const word = g.view('p0').word!;
+  g.playerLeft('p2', 100);
+  assert.equal(g.view('p2').players.find((p) => p.id === 'p2')!.gone, true);
+  assert.match(g.handle('p2', { type: 'chat', text: word }, at(200))!, /not in this game/);
+
+  assert.equal(g.playerRejoined('p2'), true);
+  assert.equal(g.playerRejoined('stranger'), false);
+  assert.equal(g.view('p2').players.find((p) => p.id === 'p2')!.gone, false);
+  assert.equal(g.handle('p2', { type: 'chat', text: word }, at(300)), null);
+  assert.equal(g.view('p2').players.find((p) => p.id === 'p2')!.guessed, true);
 });

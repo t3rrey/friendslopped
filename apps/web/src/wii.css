@@ -117,7 +117,14 @@ body:has(.theme-wii) { background: #e4e7ea; }
   border: 3px solid var(--wii-blue); box-shadow: 0 10px 30px rgba(40, 60, 80, 0.25);
 }
 .theme-wii .toast-error { border-color: #f06a5a; color: #c0392b; }
-.theme-wii .netbar { background: var(--wii-blue); color: #fff; }
+.theme-wii .netbar { background: var(--wii-blue); color: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18); }
+.theme-wii .hud-code {
+  background: #fff; color: var(--wii-sub); border: 2px solid var(--wii-line);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08); font-family: var(--body); font-weight: 800;
+}
+.theme-wii .hud-code b { color: var(--wii-blue-deep); font-weight: 900; }
+.doodle-hud-right { display: flex; align-items: center; gap: 8px; }
+.mii-away { color: #c05800; font-weight: 800; text-transform: uppercase; }
 /* Top right: the bottom corners belong to the Wii Menu bar. */
 .theme-wii .mute {
   top: 12px; bottom: auto;
@@ -580,15 +587,180 @@ body:has(.home-menu) .mute { visibility: hidden; }
 .pencil-icon { width: 22px; height: 22px; fill: #ffd34a; stroke: #7a5a10; stroke-width: 1.6; stroke-linejoin: round; }
 
 .doodle-stage { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.chaos-banner {
-  display: flex; align-items: center; gap: 12px; padding: 12px 16px;
-  border: 2px solid #d7a630; border-radius: 20px; background: #fff6d8; color: #684607;
+/* ---- chaos -------------------------------------------------------------------- */
+
+.theme-wii {
+  --chaos: #f0b400;
+  --chaos-line: #f0c24a;
+  --chaos-ink: #684607;
+  --chaos-sub: #a07000;
+  --chaos-paper: linear-gradient(180deg, #fffaf0, #fff0c2);
+  --chaos-ease: cubic-bezier(0.2, 0, 0, 1);
+  --chaos-pop: cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-.chaos-icon { flex: 0 0 auto; width: 60px; height: 60px; filter: drop-shadow(0 3px 4px rgba(104, 70, 7, 0.25)); animation: chaos-badge 600ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }
-@keyframes chaos-badge { from { transform: scale(0.4) rotate(-20deg); opacity: 0; } }
-.chaos-banner small { display: block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; }
-.chaos-banner strong { display: block; font-size: 20px; }
-.chaos-banner p { margin: 2px 0 0; font-size: 14px; }
+
+/* Compact bar above the board while a chaos drawing is under way. */
+.chaos-banner {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 16px 8px 8px; border: 2px solid var(--chaos-line); border-radius: 22px;
+  background: var(--chaos-paper); color: var(--chaos-ink);
+  box-shadow: inset 0 0 0 2px #fff, 0 6px 16px rgba(160, 110, 0, 0.14);
+  animation: chaos-bar-in 420ms var(--chaos-ease) both;
+}
+.chaos-icon {
+  display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px;
+  /* 22px outer radius minus 8px padding. */
+  border-radius: 14px; background: #fff; box-shadow: 0 2px 6px rgba(160, 110, 0, 0.18);
+  font-size: 26px; line-height: 1;
+  animation: chaos-icon-in 420ms var(--chaos-pop) 120ms both;
+}
+.chaos-banner-text { flex: 1; min-width: 0; }
+.chaos-banner small { display: block; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; color: var(--chaos-sub); }
+.chaos-banner strong { display: block; font-size: 18px; line-height: 1.15; }
+.chaos-banner p { margin: 1px 0 0; font-size: 13.5px; text-wrap: pretty; }
+@keyframes chaos-bar-in { from { opacity: 0; transform: translateY(-8px); } }
+/* The glossy badge art is its own white tile, so the icon box drops its tile and grows. */
+.chaos-art { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(104, 70, 7, 0.22)); user-select: none; }
+.chaos-icon:has(.chaos-art) { width: 52px; height: 52px; background: none; box-shadow: none; }
+.chaos-banner.chaos-blindfold .chaos-icon:has(.chaos-art) { background: none; }
+.chaos-reel-strip span .chaos-art { width: 64px; height: 64px; }
+@keyframes chaos-icon-in { from { opacity: 0; transform: scale(0.25); filter: blur(4px); } }
+
+/* Idle personality for a few challenges, once the entrance has settled. */
+.chaos-upsideDown .chaos-icon { animation: chaos-icon-in 420ms var(--chaos-pop) 120ms both, chaos-flip 3.2s var(--chaos-ease) 1.2s infinite; }
+@keyframes chaos-flip { 0%, 40% { rotate: 0deg; } 50%, 90% { rotate: 180deg; } 100% { rotate: 360deg; } }
+.chaos-shakyHands .chaos-icon { animation: chaos-icon-in 420ms var(--chaos-pop) 120ms both, chaos-jitter 160ms linear 600ms infinite; }
+@keyframes chaos-jitter { 25% { translate: -1px 1px; rotate: -5deg; } 75% { translate: 1px -1px; rotate: 5deg; } }
+.chaos-banner.chaos-rainbow, .chaos-card.chaos-rainbow {
+  border-color: transparent;
+  background: var(--chaos-paper) padding-box, linear-gradient(90deg, #ef130b, #ff7100, #ffe400, #00cc00, #00b2ff, #231fd3, #a300ba) border-box;
+}
+.chaos-banner.chaos-blindfold { background: linear-gradient(180deg, #3a342b, #27231d); border-color: #6b5a3a; color: #f5ead0; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.06), 0 6px 16px rgba(30, 20, 0, 0.25); }
+.chaos-banner.chaos-blindfold small { color: #d9b56a; }
+.chaos-banner.chaos-blindfold .chaos-icon { background: #4a4235; }
+
+/* Memory Test: the word's time left, drained by CSS from the moment it mounts. */
+.memory-meter p { margin: 1px 0 4px; font-variant-numeric: tabular-nums; }
+.memory-track { display: block; height: 6px; overflow: hidden; border-radius: 999px; background: rgba(160, 110, 0, 0.16); }
+.memory-track span {
+  display: block; height: 100%; border-radius: inherit; transform-origin: left;
+  background: linear-gradient(90deg, #f06a5a, var(--chaos));
+  animation: memory-drain var(--drain) linear both;
+}
+@keyframes memory-drain { from { transform: scaleX(var(--from)); } to { transform: scaleX(0); } }
+
+/* The board wears a slowly turning gold ring during a chaos drawing. */
+@property --chaos-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.phase-draw .board-frame.board-frame-chaos {
+  border-color: transparent;
+  background:
+    linear-gradient(180deg, #ffffff, #eef0f2) padding-box,
+    conic-gradient(from var(--chaos-angle), var(--chaos), #ffe27a, var(--chaos) 30%, #ff9d2e 55%, var(--chaos) 75%, #ffe27a, var(--chaos)) border-box;
+  animation: chaos-ring 6s linear infinite;
+}
+@keyframes chaos-ring { to { --chaos-angle: 360deg; } }
+
+/* Blindfold: a soft vignette over the drawer's own board. */
+.board-frame.fx-blind::after {
+  content: ''; position: absolute; inset: 8px; border-radius: 14px; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 60%, rgba(30, 24, 16, 0.32));
+  animation: wii-fade 400ms var(--chaos-ease) both;
+}
+
+/* Upside Down: a weighty half-turn in, and a smooth turn back when the drawing ends. */
+.sketchpad { transition: transform 600ms cubic-bezier(0.65, 0, 0.35, 1); }
+.sketchpad-flipped { transform: rotate(180deg); animation: board-flip 800ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+@keyframes board-flip {
+  from { transform: rotate(0deg); }
+  50% { transform: rotate(90deg) scale(0.88); }
+  to { transform: rotate(180deg); }
+}
+
+.board-toast {
+  position: absolute; left: 50%; bottom: 22px; translate: -50% 0; margin: 0;
+  display: flex; align-items: center; gap: 8px; padding: 8px 18px; border-radius: 999px; white-space: nowrap;
+  background: rgba(46, 36, 14, 0.88); color: #fff; font-weight: 800;
+  box-shadow: 0 8px 20px rgba(30, 20, 0, 0.25);
+  animation: toast-in 360ms var(--chaos-ease) both;
+}
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* Slot-machine reveal while the drawer picks a word. */
+.chaos-card {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(420px, 100%);
+  padding: 14px 22px 16px; border: 2px solid var(--chaos-line); border-radius: 28px;
+  background: var(--chaos-paper); color: var(--chaos-ink);
+  box-shadow: inset 0 0 0 3px #fff, 0 14px 30px rgba(160, 110, 0, 0.22);
+  animation: chaos-card-in 380ms var(--chaos-ease) both;
+}
+.chaos-card-kicker { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--chaos-sub); }
+.chaos-reel {
+  width: 92px; height: 72px; overflow: hidden; border-radius: 20px; background: #fff;
+  box-shadow: inset 0 0 0 2px var(--chaos-line), inset 0 8px 10px -6px rgba(0, 0, 0, 0.14), inset 0 -8px 10px -6px rgba(0, 0, 0, 0.14);
+  mask-image: linear-gradient(180deg, transparent, #000 22%, #000 78%, transparent);
+  animation: chaos-land 320ms var(--chaos-pop) 840ms both;
+}
+.chaos-reel-strip { display: flex; flex-direction: column; animation: chaos-reel 850ms cubic-bezier(0.15, 0.7, 0.25, 1) both; }
+.chaos-reel-strip span { display: grid; place-items: center; flex: 0 0 72px; height: 72px; font-size: 42px; line-height: 1; }
+.chaos-card-text { animation: chaos-rise 360ms var(--chaos-ease) 820ms both; }
+.chaos-card-text strong { display: block; font-size: 24px; font-weight: 800; line-height: 1.15; text-wrap: balance; }
+.chaos-card-text p { margin: 4px auto 0; max-width: 36ch; font-size: 14.5px; font-weight: 700; text-wrap: balance; }
+.board-overlay .after-reveal { animation: chaos-rise 360ms var(--chaos-ease) 980ms both; }
+@keyframes chaos-card-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
+@keyframes chaos-reel { from { transform: translateY(0); filter: blur(1.5px); } 75% { filter: blur(0); } to { transform: translateY(var(--stop)); } }
+@keyframes chaos-land { 40% { transform: scale(1.1); } }
+@keyframes chaos-rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* Turn-end tag naming the challenge that was just survived. */
+.chaos-tag {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 14px;
+  border: 2px solid var(--chaos-line); border-radius: 999px; background: #fff6d8;
+  color: var(--chaos-ink); font-size: 14px; font-weight: 800;
+  animation: chaos-rise 360ms var(--chaos-ease) 120ms both;
+}
+
+/* Chaos badge beside the drawer's pencil. */
+.mii-drawing { display: flex; align-items: center; gap: 2px; }
+.mii-chaos { font-size: 18px; line-height: 1; animation: chaos-icon-in 360ms var(--chaos-pop) both; }
+
+/* The timer goes gold for a chaos drawing (red still wins when time is low). */
+.is-chaos.phase-draw .doodle-timer:not(.doodle-timer-low) .timer-ring { stroke: var(--chaos); }
+
+/* Ten Strokes meter in the toolbar. */
+.stroke-pips {
+  display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px;
+  border: 2px solid var(--chaos-line); border-radius: 999px; background: #fff6d8; color: var(--chaos-ink);
+  transition: background-color 200ms, border-color 200ms, color 200ms;
+}
+.stroke-pips b { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: 999px; background: #fff; font-size: 15px; font-variant-numeric: tabular-nums; }
+.pip-row { display: flex; gap: 4px; }
+.pip {
+  width: 10px; height: 10px; border-radius: 50%;
+  box-shadow: inset 0 0 0 2px #e6c36a; opacity: 0.7; transform: scale(0.75);
+  transition: background-color 200ms, opacity 200ms, transform 200ms var(--chaos-ease);
+}
+.pip-full { background: var(--chaos); box-shadow: none; opacity: 1; transform: none; }
+.stroke-pips-low { border-color: #f06a5a; background: #ffe8e3; color: #8a1006; }
+.stroke-pips-low .pip-full { background: #f06a5a; }
+.stroke-pips-low .pip:not(.pip-full) { box-shadow: inset 0 0 0 2px #f4a397; }
+/* Out of strokes: the tools stay put but read as finished. */
+.toolbar .palette, .toolbar .sizes, .toolbar .tools, .toolbar .rainbow-strip { transition: opacity 300ms var(--chaos-ease); }
+.toolbar-spent .palette, .toolbar-spent .sizes, .toolbar-spent .tools, .toolbar-spent .rainbow-strip { opacity: 0.35; pointer-events: none; }
+
+/* Rainbow Brush: the palette is replaced by the colours it will cycle through. */
+.rainbow-strip { display: flex; align-items: center; gap: 6px; }
+.rainbow-strip small { margin-right: 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--wii-sub); }
+.rainbow-strip .rainbow-swatch { display: block; transition: transform 200ms var(--chaos-ease), box-shadow 200ms; }
+.rainbow-swatch.swatch-on { transform: translateY(-3px) scale(1.25); }
+
+@media (prefers-reduced-motion: reduce) {
+  .chaos-banner, .chaos-icon, .chaos-card, .chaos-reel, .chaos-card-text, .board-overlay .after-reveal,
+  .chaos-tag, .mii-chaos, .board-toast, .board-frame.fx-blind::after, .phase-draw .board-frame.board-frame-chaos { animation: none; }
+  .chaos-reel-strip { animation: none; transform: translateY(var(--stop)); }
+  .sketchpad, .pip, .rainbow-strip .rainbow-swatch { transition: none; }
+  .sketchpad-flipped { animation: none; }
+  .memory-track span { animation: none; transform: scaleX(var(--from)); }
+}
 .board-frame {
   position: relative; padding: 8px; border-radius: 24px;
   background: linear-gradient(180deg, #ffffff, #eef0f2);

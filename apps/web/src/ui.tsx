@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { inviteLink, toast } from './net.ts';
 import { sfx } from './sfx.ts';
 import { playerColor } from './colors.ts';
 
@@ -88,5 +89,23 @@ export function ChunkyText({ text, className = '' }: { text: string; className?:
         </span>
       ))}
     </span>
+  );
+}
+
+/** Compact room code badge shown in game HUDs so players can share the invite link if a friend disconnects. */
+export function HudCode({ code }: { code: string }) {
+  return (
+    <button
+      type="button"
+      className="hud-code"
+      title={`Room code ${code} — click to copy invite link`}
+      onClick={() => {
+        sfx.select();
+        void navigator.clipboard?.writeText(inviteLink(code));
+        toast('Invite link copied!');
+      }}
+    >
+      <span>CODE</span> <b>{code}</b>
+    </button>
   );
 }

@@ -221,3 +221,23 @@ test('outcome: co-op is one crew, so nobody has an opponent', () => {
   assert.ok(entries.every((e) => e.team === 'Crew' && e.score === 0 && !e.won));
   assert.deepEqual(entries.map((e) => [e.id, e.place, e.left]), [['p0', 1, false], ['p1', 2, true], ['p2', 2, true]]);
 });
+
+test('a player who left can rejoin; a former team Alien cannot guess the word they already saw', () => {
+  const { game } = setup(4, 'teams', { ...DEFAULT_CONFIG, words: 2 });
+  const initialView = game.view('p0');
+  const activeTeam = initialView.activeTeam!;
+  const origAlien = initialView.alienId;
+  const teammate = initialView.players.find((p) => p.team === activeTeam && p.id !== origAlien)!.id;
+  // Add a 3rd player on the same team? With 4 players, 2 per team: teammate becomes Alien.
+  // Verify former alien who leaves and rejoins cannot guess this word.
+  game.handle(origAlien, { type: 'placeHint', card: 0, slot: 0 }, { now: 0, isHost: false });
+  game.handle(origAlien, { type: 'begin' }, { now: 0, isHost: false });
+  game.playerLeft(origAlien, 1_000);
+  assert.equal(game.view('p0').alienId, teammate);
+
+  assert.equal(game.playerRejoined(origAlien), true);
+  assert.equal(game.playerRejoined('stranger'), false);
+  assert.equal(game.view(origAlien).players.find((p) => p.id === origAlien)!.gone, false);
+  assert.equal(game.view(origAlien).canGuess, false, 'former Alien cannot guess the word they already saw');
+  assert.match(game.handle(origAlien, { type: 'guess', text: game.view(origAlien).secret! }, { now: 2_000, isHost: false })!, /already know/);
+});

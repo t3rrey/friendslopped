@@ -134,3 +134,21 @@ test('outcome: teams mode ranks the winning team first', () => {
     assert.match(e.team!, /Team/);
   }
 });
+
+test('a player who left can rejoin with their score and resume guessing', () => {
+  const g = party(3);
+  const psychic = g.view('p0').psychicId;
+  const [g1, g2] = ['p0', 'p1', 'p2'].filter((id) => id !== psychic) as [string, string];
+  g.handle(psychic, { type: 'clue', text: 'Warm' }, { now: 0, isHost: false });
+  g.playerLeft(g1, 0);
+  assert.equal(g.view(g1).players.find((p) => p.id === g1)!.gone, true);
+  assert.match(g.handle(g1, { type: 'dial', value: 42 }, { now: 0, isHost: false })!, /not in this game/);
+
+  assert.equal(g.playerRejoined(g1), true);
+  assert.equal(g.playerRejoined('stranger'), false);
+  assert.equal(g.view(g1).players.find((p) => p.id === g1)!.gone, false);
+  assert.equal(g.handle(g1, { type: 'dial', value: 42 }, { now: 0, isHost: false }), null);
+  assert.equal(g.view(g1).players.find((p) => p.id === g1)!.guess, 42);
+  assert.equal(g.handle(g2, { type: 'lock' }, { now: 0, isHost: false }), null);
+  assert.equal(g.phase, 'guess', 'still waits for rejoined player to lock in');
+});

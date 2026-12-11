@@ -4,9 +4,10 @@ import type { GameDefinition, GameInstance } from './games/types.ts';
 import type { LobbyRec } from './store/types.ts';
 
 /** A lobby loaded from the store, with its game running again. Only valid inside the lobby's lock. */
-export interface Lobby extends Omit<LobbyRec, 'game' | 'gameId'> {
+export interface Lobby extends Omit<LobbyRec, 'game' | 'gameId' | 'dropped'> {
   def: GameDefinition;
   game: GameInstance | null;
+  dropped: Record<string, { name: string; color: number }>;
 }
 
 export const COLOR_COUNT = 12;
@@ -17,8 +18,15 @@ export function hydrate(rec: LobbyRec): Lobby | null {
   const def = GAMES.get(rec.gameId);
   if (!def) return null;
   const { game, gameId: _, ...rest } = rec;
-  // Lobbies saved before the leaderboard existed have no matchId or lastMatch.
-  return { ...rest, def, game: game ? def.restore(game) : null, matchId: rec.matchId ?? null, lastMatch: rec.lastMatch ?? null };
+  // Lobbies saved before the leaderboard or seat-rejoin existed may lack optional fields.
+  return {
+    ...rest,
+    def,
+    game: game ? def.restore(game) : null,
+    matchId: rec.matchId ?? null,
+    lastMatch: rec.lastMatch ?? null,
+    dropped: rec.dropped ?? {},
+  };
 }
 
 export function dehydrate(lobby: Lobby): LobbyRec {
@@ -56,6 +64,14 @@ export function stateFor(lobby: Lobby, viewerId: string): LobbyState {
 
 export function summaryOf(lobby: Lobby): LobbySummary | null {
   if (lobby.isPrivate) return null;
+  const rejoinableNames = [
+    ...lobby.playerIds.filter((id) => lobby.connected[id] === false).map((id) => lobby.names[id] ?? '?'),
+    ...(lobby.game
+      ? Object.entries(lobby.dropped)
+          .filter(([id]) => !lobby.playerIds.includes(id))
+          .map(([, info]) => info.name)
+      : []),
+  ];
   return {
     code: lobby.code,
     name: lobby.name,
@@ -65,6 +81,7 @@ export function summaryOf(lobby: Lobby): LobbySummary | null {
     playerCount: lobby.playerIds.length,
     maxPlayers: lobby.def.info.maxPlayers,
     status: lobby.game ? 'playing' : 'waiting',
+    ...(rejoinableNames.length ? { rejoinableNames } : {}),
   };
 }
 
@@ -84,7 +101,10 @@ export function addPlayer(lobby: Lobby, id: string, name: string) {
 }
 
 /** Removes a player and hands the host role on if needed. Returns false when nobody is left. */
-export function removePlayer(lobby: Lobby, id: string, now: number) {
+export function removePlayer(lobby: Lobby, id: string, now: number, opts?: { keepSeat?: boolean }) {
+  if (opts?.keepSeat && lobby.game && lobby.playerIds.includes(id)) {
+    lobby.dropped[id] = { name: lobby.names[id] ?? '?', color: lobby.colors[id] ?? 0 };
+  }
   lobby.playerIds = lobby.playerIds.filter((p) => p !== id);
   delete lobby.names[id];
   delete lobby.colors[id];
@@ -93,5 +113,25 @@ export function removePlayer(lobby: Lobby, id: string, now: number) {
   lobby.game?.playerLeft(id, now);
   if (lobby.playerIds.length === 0) return false;
   if (lobby.hostId === id) lobby.hostId = lobby.playerIds.find((p) => lobby.connected[p]) ?? lobby.playerIds[0]!;
+  return true;
+}
+
+/** Restores a previously dropped player back into their seat in an active game. */
+export function restorePlayer(lobby: Lobby, id: string): boolean {
+  if (lobby.playerIds.includes(id)) {
+    lobby.connected[id] = true;
+    delete lobby.awaySince[id];
+    delete lobby.dropped[id];
+    return true;
+  }
+  const seat = lobby.dropped[id];
+  if (!seat || !lobby.game) return false;
+  if (!lobby.game.playerRejoined(id)) return false;
+  delete lobby.dropped[id];
+  lobby.playerIds.push(id);
+  lobby.names[id] = seat.name;
+  lobby.colors[id] = seat.color;
+  lobby.connected[id] = true;
+  delete lobby.awaySince[id];
   return true;
 }

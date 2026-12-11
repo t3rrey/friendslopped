@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { LobbyPlayer, LobbyState } from '@friendslopped/shared';
 import type { EmoteId, GuessEntry, ToastView, Verdict } from '@friendslopped/frenchtoast';
 import { gameAction, getState, send, useNet, useSecondsUntil } from '../net.ts';
-import { Button, ChunkyText } from '../ui.tsx';
+import { Button, ChunkyText, HudCode } from '../ui.tsx';
 import { playerColor } from '../colors.ts';
 import { sfx } from '../sfx.ts';
 import { AlienSprite, ToastSprite, UfoSprite, type AlienMood } from './sprites.tsx';
@@ -23,6 +23,7 @@ const fresh = (at: number | undefined) => at !== undefined && Date.now() + getSt
 
 interface Ctx {
   view: ToastView;
+  code: string;
   isHost: boolean;
   nameOf: (id: string) => string;
   colorOf: (id: string) => string;
@@ -34,6 +35,7 @@ export function FrenchToastGame({ lobby }: { lobby: LobbyState }) {
   const lobbyPlayers = new Map(lobby.players.map((p) => [p.id, p]));
   const ctx: Ctx = {
     view,
+    code: lobby.code,
     isHost: lobby.hostId === me.id,
     nameOf: (id) => view.players.find((p) => p.id === id)?.name ?? '?',
     colorOf: (id) => playerColor(lobbyPlayers.get(id)?.color ?? view.players.find((p) => p.id === id)?.seat ?? 0),
@@ -74,7 +76,7 @@ function bannerText(view: ToastView) {
 
 // ---- HUD ----------------------------------------------------------------------
 
-function Hud({ view, isHost }: Ctx) {
+function Hud({ view, code, isHost }: Ctx) {
   const seconds = useSecondsUntil(view.phaseEndsAt);
   const timed = view.phase !== 'gameOver';
   return (
@@ -96,6 +98,7 @@ function Hud({ view, isHost }: Ctx) {
         </div>
       )}
       <div className="hud-right">
+        <HudCode code={code} />
         {view.mode.id === 'teams' ? (
           view.teams.map((t, i) => (
             <span key={t.name} className={`team-chip ${TEAM_CLASS[i]} ${view.activeTeam === i ? 'team-chip-active' : ''}`}>
@@ -564,15 +567,19 @@ function Feed({ view, nameOf, colorOf }: Ctx) {
 
 function Crew({ view, colorOf, lobbyPlayers }: Ctx & { lobbyPlayers: Map<string, LobbyPlayer> }) {
   const teams = view.mode.id === 'teams';
-  const row = (p: ToastView['players'][number]) => (
-    <li key={p.id} className={`crew-row ${p.gone || lobbyPlayers.get(p.id)?.connected === false ? 'roster-away' : ''} ${p.id === view.meId ? 'crew-me' : ''}`}>
-      <AlienSprite color={colorOf(p.id)} mood={view.alienIds.includes(p.id) ? 'hmm' : 'idle'} className="crew-face" />
-      <span className="crew-name">{p.name}</span>
-      {view.alienIds.includes(p.id) && <span className="alien-tag">ALIEN</span>}
-      {view.phase === 'reveal' && p.ready && <span className="ready-tag">✓</span>}
-      {p.cracked > 0 && <b className="crew-cracked" title="Words cracked">{p.cracked}</b>}
-    </li>
-  );
+  const row = (p: ToastView['players'][number]) => {
+    const away = p.gone || lobbyPlayers.get(p.id)?.connected === false;
+    return (
+      <li key={p.id} className={`crew-row ${away ? 'roster-away' : ''} ${p.id === view.meId ? 'crew-me' : ''}`}>
+        <AlienSprite color={colorOf(p.id)} mood={view.alienIds.includes(p.id) ? 'hmm' : 'idle'} className="crew-face" />
+        <span className="crew-name">{p.name}</span>
+        {away && <span className="away">away</span>}
+        {view.alienIds.includes(p.id) && <span className="alien-tag">ALIEN</span>}
+        {view.phase === 'reveal' && p.ready && <span className="ready-tag">✓</span>}
+        {p.cracked > 0 && <b className="crew-cracked" title="Words cracked">{p.cracked}</b>}
+      </li>
+    );
+  };
   return (
     <section className="ft-panel crew">
       <h2 className="ft-panel-title">{teams ? 'Teams' : 'Earth Crew'}</h2>

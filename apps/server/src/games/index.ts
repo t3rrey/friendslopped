@@ -19,6 +19,7 @@ interface Engine {
   tick(now: number): boolean;
   view(playerId: string): unknown;
   playerLeft(playerId: string, now: number): void;
+  playerRejoined(playerId: string): boolean;
   isOver(): boolean;
   outcome(): GameResult | null;
   snapshot(): unknown;
@@ -32,6 +33,7 @@ function wrap(game: Engine): GameInstance {
     tick: (now) => game.tick(now),
     view: (id) => game.view(id),
     playerLeft: (id, now) => game.playerLeft(id, now),
+    playerRejoined: (id) => game.playerRejoined(id),
     isOver: () => game.isOver(),
     outcome: () => game.outcome(),
     deadline: () => (game.isOver() ? null : game.phaseEndsAt),

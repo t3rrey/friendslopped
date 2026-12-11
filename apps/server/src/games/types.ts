@@ -18,6 +18,8 @@ export interface GameInstance {
   tick(now: number): boolean;
   view(playerId: string): unknown;
   playerLeft(playerId: string, now: number): void;
+  /** Brings back a player who previously left/timed out, if they still have a seat in this match. */
+  playerRejoined(playerId: string): boolean;
   isOver(): boolean;
   /** Who finished where, for the leaderboard. Null until the game is over. */
   outcome(): GameResult | null;
